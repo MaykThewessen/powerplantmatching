@@ -421,9 +421,13 @@ def cliques(df, dataduplicates):
     G.add_edges_from((r.one, r.two) for r in dataduplicates.itertuples())
     H = G.to_undirected(reciprocal=True)
 
-    grouped = pd.Series(np.nan, index=df.index)
-    for i, inds in enumerate(nx.algorithms.clique.find_cliques(H)):
-        grouped.loc[inds] = i
+    # A node in several maximal cliques keeps the last clique's number.
+    clique_of = {
+        node: i
+        for i, nodes in enumerate(nx.algorithms.clique.find_cliques(H))
+        for node in nodes
+    }
+    grouped = pd.Series(df.index.map(clique_of), index=df.index, dtype=float)
 
     return df.assign(grouped=grouped)
 
@@ -519,16 +523,18 @@ def aggregate_units(
     if with_blocks := config["clean_name"].get("fueltypes_with_blocks", []):
         block_query = f"Fueltype not in {list(with_blocks)}"
 
+    query = " and ".join(filter(None, [agg_query, block_query]))
+    candidates = df.query(query) if query else df
     if country_wise:
-        countries = df.Country.unique()
-        country_query = "Country == @c"
-        query = " and ".join(filter(None, [agg_query, block_query, country_query]))
+        by_country = dict(tuple(candidates.groupby("Country", sort=False)))
         duplicates = pd.concat(
-            [match(df.query(query), threads=threads) for c in countries]
+            [
+                match(by_country.get(c, candidates.iloc[:0]), threads=threads)
+                for c in df.Country.unique()
+            ]
         )
     else:
-        query = " and ".join(filter(None, [agg_query, block_query]))
-        duplicates = match(df.query(query) if query else df, threads=threads)
+        duplicates = match(candidates, threads=threads)
 
     df = cliques(df, duplicates)
     df = df.groupby("grouped").agg(props_for_groups)
