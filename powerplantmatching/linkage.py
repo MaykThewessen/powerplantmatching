@@ -20,6 +20,7 @@ dataset validation before claiming the benchmark's precision or recall.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -34,7 +35,6 @@ EARTH_RADIUS_M = 6_371_000.0
 UNMATCHED_COST = 2.0
 
 Comparison = tuple[np.ndarray, np.ndarray]
-Comparator = Callable[[pd.DataFrame, pd.DataFrame, str, int], Comparison]
 
 
 def _strings(frame: pd.DataFrame, column: str) -> tuple[np.ndarray, np.ndarray]:
@@ -46,16 +46,17 @@ def _bigrams(s: str) -> set[str]:
     return {s[i : i + 2] for i in range(len(s) - 1)} if len(s) > 1 else {s}
 
 
-def _qgram_matrix(
-    left: pd.DataFrame, right: pd.DataFrame, column: str, threads: int
-) -> Comparison:
+def _qgram_features(frame: pd.DataFrame, column: str) -> tuple:
+    values, present = _strings(frame, column)
+    codes, uniques = pd.factorize(values)
+    return codes, [_bigrams(x) for x in uniques], present
+
+
+def _qgram_matrix(left: tuple, right: tuple, threads: int) -> Comparison:
     """Dice coefficient over character bigrams, computed on unique values only."""
-    av, present_a = _strings(left, column)
-    bv, present_b = _strings(right, column)
-    codes_a, uniq_a = pd.factorize(av)
-    codes_b, uniq_b = pd.factorize(bv)
-    grams_a, grams_b = [_bigrams(x) for x in uniq_a], [_bigrams(x) for x in uniq_b]
-    table = np.empty((len(uniq_a), len(uniq_b)))
+    codes_a, grams_a, present_a = left
+    codes_b, grams_b, present_b = right
+    table = np.empty((len(grams_a), len(grams_b)))
     for i, ga in enumerate(grams_a):
         for j, gb in enumerate(grams_b):
             table[i, j] = 2 * len(ga & gb) / (len(ga) + len(gb))
@@ -78,9 +79,12 @@ def _token_codes(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray
     return codes, counts, np.append(vocabulary, "")
 
 
-def _name_matrix(
-    left: pd.DataFrame, right: pd.DataFrame, column: str, threads: int
-) -> Comparison:
+def _name_features(frame: pd.DataFrame, column: str) -> tuple:
+    values, present = _strings(frame, column)
+    return *_token_codes(values), present
+
+
+def _name_matrix(left: tuple, right: tuple, threads: int) -> Comparison:
     """Use the lower directional token total over the longer token list.
 
     Character-level ratios cannot resolve unit designators -- ``token_set_ratio``
@@ -88,10 +92,8 @@ def _name_matrix(
     1.0 -- which merges the units of a station into a single record. Aligning
     token by token scores the mismatched designator at 0 instead.
     """
-    av, present_a = _strings(left, column)
-    bv, present_b = _strings(right, column)
-    codes_a, counts_a, vocabulary_a = _token_codes(av)
-    codes_b, counts_b, vocabulary_b = _token_codes(bv)
+    codes_a, counts_a, vocabulary_a, present_a = left
+    codes_b, counts_b, vocabulary_b, present_b = right
     tokens = process.cdist(
         vocabulary_a, vocabulary_b, scorer=JaroWinkler.similarity, workers=threads
     )
@@ -120,25 +122,30 @@ def _token_totals(
     return total
 
 
-def _numeric_matrix(
-    left: pd.DataFrame, right: pd.DataFrame, column: str, threads: int
-) -> Comparison:
-    av = left[column].to_numpy(dtype=float)[:, None]
-    bv = right[column].to_numpy(dtype=float)[None, :]
+def _numeric_features(frame: pd.DataFrame, column: str) -> np.ndarray:
+    return frame[column].to_numpy(dtype=float)
+
+
+def _numeric_matrix(left: np.ndarray, right: np.ndarray, threads: int) -> Comparison:
+    av, bv = left[:, None], right[None, :]
     lo, hi = np.minimum(av, bv), np.maximum(av, bv)
     with np.errstate(invalid="ignore", divide="ignore"):
         sim = np.where(hi > 0, lo / hi, 1.0)
     return sim, np.isfinite(av) & np.isfinite(bv) & (av >= 0) & (bv >= 0)
 
 
-def _geo_matrix(
-    left: pd.DataFrame, right: pd.DataFrame, column: str = "geo", threads: int = -1
-) -> Comparison:
-    """Haversine falloff on ``lat``/``lon``; ``column`` is a label, not a column."""
-    la1 = np.radians(left["lat"].to_numpy(dtype=float))[:, None]
-    lo1 = np.radians(left["lon"].to_numpy(dtype=float))[:, None]
-    la2 = np.radians(right["lat"].to_numpy(dtype=float))[None, :]
-    lo2 = np.radians(right["lon"].to_numpy(dtype=float))[None, :]
+def _geo_features(frame: pd.DataFrame, column: str) -> tuple[np.ndarray, np.ndarray]:
+    """Radians of ``lat``/``lon``; ``column`` is a label, not a column."""
+    return (
+        np.radians(frame["lat"].to_numpy(dtype=float)),
+        np.radians(frame["lon"].to_numpy(dtype=float)),
+    )
+
+
+def _geo_matrix(left: tuple, right: tuple, threads: int) -> Comparison:
+    """Haversine falloff from zero distance to ``GEO_MAX_DISTANCE_M``."""
+    la1, lo1 = (values[:, None] for values in left)
+    la2, lo2 = (values[None, :] for values in right)
     h = (
         np.sin((la2 - la1) / 2) ** 2
         + np.cos(la1) * np.cos(la2) * np.sin((lo2 - lo1) / 2) ** 2
@@ -149,28 +156,31 @@ def _geo_matrix(
 
 @dataclass(frozen=True)
 class FieldSpec:
+    """Comparator of one field: ``features`` runs once per frame or row block."""
+
     column: str
-    compare: Comparator
+    features: Callable[[pd.DataFrame, str], Any]
+    compare: Callable[[Any, Any, int], Comparison]
     low: float
     high: float
 
 
 LINKAGE_FIELDS = [
-    FieldSpec("Name", _name_matrix, 0.09, 0.99),
-    FieldSpec("Fueltype", _qgram_matrix, 0.09, 0.7),
-    FieldSpec("Country", _qgram_matrix, 0.0, 0.53),
-    FieldSpec("Capacity", _numeric_matrix, 0.3, 0.75),
-    FieldSpec("geo", _geo_matrix, 0.1, 0.8),
+    FieldSpec("Name", _name_features, _name_matrix, 0.09, 0.99),
+    FieldSpec("Fueltype", _qgram_features, _qgram_matrix, 0.09, 0.7),
+    FieldSpec("Country", _qgram_features, _qgram_matrix, 0.0, 0.53),
+    FieldSpec("Capacity", _numeric_features, _numeric_matrix, 0.3, 0.75),
+    FieldSpec("geo", _geo_features, _geo_matrix, 0.1, 0.8),
 ]
 LINKAGE_THRESHOLD = 0.85
 
 DEDUP_FIELDS = [
-    FieldSpec("Name", _name_matrix, 0.09, 0.99),
-    FieldSpec("Fueltype", _qgram_matrix, 0.05, 0.65),
-    FieldSpec("Technology", _qgram_matrix, 0.25, 0.51),
-    FieldSpec("Country", _qgram_matrix, 0.05, 0.51),
-    FieldSpec("Capacity", _numeric_matrix, 0.49, 0.51),
-    FieldSpec("geo", _geo_matrix, 0.05, 0.75),
+    FieldSpec("Name", _name_features, _name_matrix, 0.09, 0.99),
+    FieldSpec("Fueltype", _qgram_features, _qgram_matrix, 0.05, 0.65),
+    FieldSpec("Technology", _qgram_features, _qgram_matrix, 0.25, 0.51),
+    FieldSpec("Country", _qgram_features, _qgram_matrix, 0.05, 0.51),
+    FieldSpec("Capacity", _numeric_features, _numeric_matrix, 0.49, 0.51),
+    FieldSpec("geo", _geo_features, _geo_matrix, 0.05, 0.75),
 ]
 DEDUP_THRESHOLD = 0.96
 
@@ -183,15 +193,21 @@ def _accepted_pairs(
     threads: int,
     upper_triangle: bool,
 ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """Fellegi-Sunter belief update per row block, kept below ``BLOCK_CELLS`` cells."""
+    """Fellegi-Sunter belief update per row block, kept below ``BLOCK_CELLS`` cells.
+
+    Right-side features are built once; left-side features per row block.
+    """
+    right_features = [spec.features(right, spec.column) for spec in fields]
     rows_per_block = max(1, BLOCK_CELLS // max(len(right), 1))
     column_index = np.arange(len(right))
     blocks = []
     for start in range(0, len(left), rows_per_block):
         block = left.iloc[start : start + rows_per_block]
         prob = np.full((len(block), len(right)), 0.5)
-        for spec in fields:
-            sim, present = spec.compare(block, right, spec.column, threads)
+        for spec, features in zip(fields, right_features):
+            sim, present = spec.compare(
+                spec.features(block, spec.column), features, threads
+            )
             p = np.where(present, spec.low + sim * (spec.high - spec.low), 0.5)
             prob = (prob * p) / (prob * p + (1 - prob) * (1 - p))
         keep = prob >= threshold

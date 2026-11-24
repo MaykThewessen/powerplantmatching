@@ -304,6 +304,22 @@ def test_results_are_invariant_to_row_blocking(
     assert lk.match([df, df.iloc[::-1]]).equals(linkage_reference)
 
 
+def test_scores_are_pinned_across_row_blocks(
+    monkeypatch: pytest.MonkeyPatch, left: pd.DataFrame, right: pd.DataFrame
+) -> None:
+    """Exact scores guard refactors of the comparators and the block loop."""
+    monkeypatch.setattr(lk, "BLOCK_CELLS", 1)
+
+    out = scores_of(left, right)
+
+    assert out.scores.to_list() == [
+        0.9959109530990096,
+        0.007981548759475326,
+        0.007209777621185729,
+        0.9996611995315136,
+    ]
+
+
 def test_empty_input_returns_empty_links(left: pd.DataFrame) -> None:
     out = lk.match([left, left.iloc[0:0]], labels=["one", "two"])
 
