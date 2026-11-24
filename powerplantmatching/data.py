@@ -1801,7 +1801,7 @@ def IRENASTAT(raw=False, update=False, config=None):
     df["Fueltype"] = df.Technology.map(fueltype_dict)
     df["Technology"] = df.Technology.replace(technology_dict)
 
-    non_capacity_columns = list(set(df.columns).difference(set(["Capacity"])))
+    non_capacity_columns = df.columns.drop("Capacity").to_list()
     df = df.groupby(non_capacity_columns, as_index=False, dropna=True).sum()
 
     return df
