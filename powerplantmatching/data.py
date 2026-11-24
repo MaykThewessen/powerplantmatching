@@ -2694,20 +2694,19 @@ def MASTR(
     df["PLZ_lat"] = df.Postleitzahl.map(PLZ_map.lat)
     df["PLZ_lon"] = df.Postleitzahl.map(PLZ_map.lon)
 
-    # change the Energietraeger from Waerme to the main fuel type of the unit if there are multiple units with the same KwkMastrNummer
-    for unit in df.query("Energietraeger == 'Wärme'").iterrows():
-        kwk_units = df[df.KwkMastrNummer == unit[1].KwkMastrNummer]
-        energietraeger = "Wärme"
-        if len(kwk_units) > 1:
-            # If Wärme is the dominant fuel type, keep it as Wärme, otherwise use the main fuel type of the unit
-            energietraeger = (
-                kwk_units.groupby("Energietraeger")
-                .Nettonennleistung.sum()
-                .sort_values(ascending=False)
-                .index[0]
-            )
-        waermeunits = kwk_units.query("Energietraeger == 'Wärme'").index
-        df.loc[waermeunits, "Energietraeger"] = energietraeger
+    # Wärme units in a KWK group of several units take the group's dominant
+    # Energietraeger by capacity, which stays Wärme if Wärme dominates. Ties go
+    # to the alphabetically first Energietraeger.
+    kwk = df.KwkMastrNummer
+    dominant = (
+        df.groupby(["KwkMastrNummer", "Energietraeger"])
+        .Nettonennleistung.sum()
+        .groupby(level="KwkMastrNummer")
+        .idxmax()
+        .str[1]
+    )
+    waerme = df.Energietraeger.eq("Wärme") & kwk.map(kwk.value_counts()).gt(1)
+    df.loc[waerme, "Energietraeger"] = kwk[waerme].map(dominant)
 
     df_processed = (
         df.rename(columns=RENAME_COLUMNS)
