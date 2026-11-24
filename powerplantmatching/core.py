@@ -110,11 +110,6 @@ def get_config(filename=None, **overrides):
             config.update(yaml.load(f, Loader=yaml.FullLoader))
     config.update(overrides)
 
-    if "parallel_duke_processes" in config:
-        raise ValueError(
-            "Rename parallel_duke_processes to parallel_processes in your configuration"
-        )
-
     sha1digest = sha1(pickle.dumps(overrides)).digest()
     if len(dict(**overrides)) == 0:
         config["hash"] = "default"
@@ -128,8 +123,6 @@ def get_config(filename=None, **overrides):
 
     if not isdir(_data_out(".", config)):
         makedirs(abspath(_data_out(".", config)))
-        makedirs(abspath(_data_out("matches", config)))
-        makedirs(abspath(_data_out("aggregations", config)))
         info(
             "Outputs for this configuration will be saved under {}".format(
                 abspath(_data_out(".", config))
@@ -137,17 +130,6 @@ def get_config(filename=None, **overrides):
         )
         with open(_data_out("config.yaml", config), "w") as file:
             yaml.dump(config, file, default_flow_style=False)
-
-    changed_cols = ["target_fueltypes", "target_technologies", "target_sets"]
-    old_config = any(isinstance(config[key], list) for key in changed_cols)
-    if old_config:
-        logger.warning(
-            "Your configuration file seems to be from a powerplantmatching version "
-            f"lower than v0.5.0. Please delete (or adjust) the keys {changed_cols} "
-            f"in your custom config file at `{custom_config}`. For more information, "
-            "see the release notes of version v0.5.0 at "
-            "https://powerplantmatching.readthedocs.io/en/latest/release-notes.html."
-        )
     return config
 
 

@@ -359,7 +359,7 @@ def update_saved_matches_for_(name):
     from .collection import collect
     from .matching import compare_two_datasets
 
-    df = collect(name, use_saved_aggregation=False)
+    df = collect(name)
     dfs = [ds for ds in get_config()["matching_sources"] if ds != name]
     for to_match in dfs:
         compare_two_datasets([collect(to_match), df], [to_match, name])

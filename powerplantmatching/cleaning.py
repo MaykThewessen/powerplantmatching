@@ -348,9 +348,6 @@ def gather_set_info(df, search_col=["Name", "Fueltype", "Technology"], config=No
     return df.assign(Set=Set)
 
 
-# @deprecated(
-#     deprecated_in="0.5",
-# )
 def clean_technology(df, generalize_hydros=False):
     """
     Clean the 'Technology' by condensing down the value into one claim. This
@@ -415,7 +412,6 @@ def cliques(df, dataduplicates):
         dataframe or name of the csv-linkfile which determines the
         link within one dataset
     """
-    #    df = read_csv_if_string(df)
     G = nx.DiGraph()
     G.add_nodes_from(df.index)
     G.add_edges_from((r.one, r.two) for r in dataduplicates.itertuples())
@@ -439,7 +435,6 @@ def aggregate_units(
     country_wise=True,
     config=None,
     threads=1,
-    **kwargs,
 ):
     """
     Vertical cleaning of the database. Cleans the "Name"-column, sums
@@ -454,8 +449,7 @@ def aggregate_units(
     df : pandas.Dataframe or string
         Dataframe or name to use for the resulting database
     dataset_name : str, default None
-        Specify the name of your df, required if use_saved_aggregation is set
-        to True.
+        Name of the dataset, defaults to the name stored on df.
     pre_clean_name : Boolean, default True
         Whether to clean the 'Name'-column before aggregating.
     country_wise : Boolean, default True
@@ -463,14 +457,6 @@ def aggregate_units(
     threads : int, default 1
         Number of threads to use
     """
-    deprecated_args = {"use_saved_aggregation", "save_aggregation"}
-    used_deprecated_args = deprecated_args.intersection(kwargs)
-    if used_deprecated_args:
-        for arg in used_deprecated_args:
-            kwargs.pop(arg)
-        msg = "The following arguments were deprecated and are being ignored: "
-        logger.warning(msg + f"{used_deprecated_args}")
-
     df = get_obj_if_Acc(df)
 
     if config is None:

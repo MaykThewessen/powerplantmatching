@@ -115,14 +115,6 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
     if config is None:
         config = get_config()
 
-    deprecated_args = {"use_saved_matches", "use_saved_aggregation"}
-    used_deprecated_args = deprecated_args.intersection(matchargs)
-    if used_deprecated_args:
-        for arg in used_deprecated_args:
-            matchargs.pop(arg)
-        msg = "The following arguments were deprecated and are being ignored: "
-        logger.warning(msg + f"{used_deprecated_args}")
-
     dfs = list(map(read_csv_if_string, dfs))
 
     # Resolve isolated exact-EIC pairs before fuzzy matching.
@@ -223,9 +215,7 @@ def cross_matches(sets_of_pairs, labels=None):
     )
 
 
-def link_multiple_datasets(
-    datasets, labels, use_saved_matches=False, config=None, **matchargs
-):
+def link_multiple_datasets(datasets, labels, config=None, **matchargs):
     """
     Fuzzy horizontal match of multiple databases. Returns the
     matching indices of the datasets. Compares all properties of the
