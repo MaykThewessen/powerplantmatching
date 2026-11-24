@@ -2509,12 +2509,20 @@ def MASTR(
         grouped_kwk = df[df["KwkMastrNummer"].notna()].groupby(
             "KwkMastrNummer", sort=False
         )
+        conflicting = grouped_kwk.ElektrischeKwkLeistung.nunique(dropna=False).gt(1)
+        if conflicting.any():
+            logger.warning(
+                "MASTR: %d KWK groups report differing ElektrischeKwkLeistung; "
+                "using the maximum. First groups: %s",
+                conflicting.sum(),
+                ", ".join(conflicting.index[conflicting][:10]),
+            )
         for _, kwk_units in grouped_kwk:
             n_units = len(kwk_units)
             sizes = kwk_units.Capacity.mul(1e3).to_numpy()
-            capacity = kwk_units.ElektrischeKwkLeistung.unique().item()
+            capacity = kwk_units.ElektrischeKwkLeistung.max()
             if np.isnan(capacity):
-                capacity = kwk_units.ThermischeNutzleistung.unique().item()
+                capacity = kwk_units.ThermischeNutzleistung.max()
             if np.isnan(capacity):
                 continue
             # Solve Knapsack problem to select units that sum up to the capacity, minimizing the deviation from the target capacity.
