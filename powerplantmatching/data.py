@@ -39,6 +39,7 @@ from .utils import (
     config_filter,
     convert_to_short_name,
     correct_manually,
+    drop_logged,
     get_raw_file,
     set_column_name,
 )
@@ -1807,6 +1808,48 @@ def IRENASTAT(raw=False, update=False, config=None):
     return df
 
 
+def _gem_tracker(df, name, rename_columns, config, adjust=None, **columns):
+    """
+    Shared steps of the GEM tracker loaders.
+
+    Rename the columns, drop rows without capacity, coerce years and
+    coordinates to numbers, keep the statuses configured for ``name`` and the
+    target columns present in the renamed data. ``columns`` maps column names
+    to functions of the renamed frame that add or replace columns before the
+    status filter. ``adjust`` runs on the selected columns before the names
+    are cleaned and the config filter applies.
+    """
+    df = df.rename(columns=rename_columns)
+    status_list = config[name].get("status", ["operating"])
+    assigned = {
+        column: pd.to_numeric(df[column], errors="coerce")
+        for column in ["DateIn", "DateOut", "lat", "lon"]
+    }
+    assigned.update({column: func(df) for column, func in columns.items()})
+    return (
+        df.pipe(set_column_name, name)
+        .pipe(convert_to_short_name)
+        .pipe(drop_logged, name, "no Capacity", lambda df: df.Capacity.notna())
+        .assign(**assigned)
+        .pipe(
+            drop_logged,
+            name,
+            f"Status not in {status_list}",
+            lambda df: df.Status.isin(status_list),
+        )
+        .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
+        .pipe(adjust or (lambda x: x))
+        .pipe(clean_name)
+        .pipe(config_filter, config)
+    )
+
+
+def _mothballed_retirement(status, config, name):
+    """Assumed retirement year for mothballed units without a fixed date."""
+    year = float(config[name]["mothballed_retirement_year"])
+    return pd.Series(year, index=status.index).where(status.eq("mothballed"))
+
+
 def GBPT(raw=False, update=False, config=None):
     """
     Importer for the global bioenergy powerplant tracker from global energy monitor.
@@ -1879,30 +1922,16 @@ def GBPT(raw=False, update=False, config=None):
         "bioenergy: refuse (syngas)": "Solid Biomass",
     }
 
-    status_list = config["GBPT"].get("status", ["operating"])  # noqa: F841
-
-    df = df.rename(columns=RENAME_COLUMNS)
-    df_final = (
-        df.pipe(set_column_name, "GBPT")
-        .pipe(convert_to_short_name)
-        .dropna(subset="Capacity")
-        .assign(
-            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
-            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
-            lat=pd.to_numeric(df["lat"], errors="coerce"),
-            lon=pd.to_numeric(df["lon"], errors="coerce"),
-            Fueltype=df["Fueltype"].apply(
-                lambda v: fueltype_dict[v.split(",")[0].strip()]
-            ),
-        )
-        .query("Status in @status_list")
-        .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
-        .assign(Technology=np.nan)
-        .assign(Set=np.nan)
-        .pipe(clean_name)
-        .pipe(config_filter, config)
+    return _gem_tracker(
+        df,
+        "GBPT",
+        RENAME_COLUMNS,
+        config,
+        Fueltype=lambda df: df["Fueltype"].apply(
+            lambda v: fueltype_dict[v.split(",")[0].strip()]
+        ),
+        adjust=lambda df: df.assign(Technology=np.nan, Set=np.nan),
     )
-    return df_final
 
 
 def GNPT(raw=False, update=False, config=None):
@@ -1938,32 +1967,19 @@ def GNPT(raw=False, update=False, config=None):
         "GEM unit ID": "projectID",
     }
 
-    status_list = config["GNPT"].get("status", ["operating"])  # noqa: F841
-
-    df = df.rename(columns=RENAME_COLUMNS)
-    df_final = (
-        df.pipe(set_column_name, "GNPT")
-        .pipe(convert_to_short_name)
-        .dropna(subset="Capacity")
-        .assign(
-            Name=lambda df: (
-                df["Name"]
-                + df["Unit Name"].fillna("").apply(lambda x: f" {x}" if x else "")
-            ),
-            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
-            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
-            lat=pd.to_numeric(df["lat"], errors="coerce"),
-            lon=pd.to_numeric(df["lon"], errors="coerce"),
-        )
-        .query("Status in @status_list")
-        .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
-        .assign(Fueltype="Nuclear")
-        .assign(Technology="Steam Turbine")
-        .assign(Set="PP")
-        .pipe(clean_name)
-        .pipe(config_filter, config)
+    return _gem_tracker(
+        df,
+        "GNPT",
+        RENAME_COLUMNS,
+        config,
+        Name=lambda df: (
+            df["Name"]
+            + df["Unit Name"].fillna("").apply(lambda x: f" {x}" if x else "")
+        ),
+        adjust=lambda df: df.assign(
+            Fueltype="Nuclear", Technology="Steam Turbine", Set="PP"
+        ),
     )
-    return df_final
 
 
 def GCPT(raw=False, update=False, config=None):
@@ -2022,48 +2038,30 @@ def GCPT(raw=False, update=False, config=None):
     }
 
     planned_retirement = pd.to_numeric(df["Planned retirement"], errors="coerce")
-
-    # conservative assumption that mothballed plants (without fixed retirement
-    # date) went out of operation in 2024
-    mothballed_retirement = df["Status"].apply(
-        lambda x: 2024 if x == "mothballed" else np.nan
-    )
-
-    status_list = config["GCPT"].get("status", ["operating"])  # noqa: F841
+    mothballed_retirement = _mothballed_retirement(df["Status"], config, "GCPT")
 
     BTU_PER_KWH = 3412.14
 
-    df = df.rename(columns=RENAME_COLUMNS)
-    df_final = (
-        df.pipe(set_column_name, "GCPT")
-        .pipe(convert_to_short_name)
-        .dropna(subset="Capacity")
-        .assign(
-            Name=lambda df: (
-                df["Name"]
-                + df["Unit name"].fillna("").apply(lambda x: f" {x}" if x else "")
-            ),
-            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
-            DateOut=pd.to_numeric(df["DateOut"], errors="coerce")
+    return _gem_tracker(
+        df,
+        "GCPT",
+        RENAME_COLUMNS,
+        config,
+        Name=lambda df: (
+            df["Name"]
+            + df["Unit name"].fillna("").apply(lambda x: f" {x}" if x else "")
+        ),
+        DateOut=lambda df: (
+            pd.to_numeric(df["DateOut"], errors="coerce")
             .combine_first(planned_retirement)
-            .combine_first(mothballed_retirement),
-            lat=pd.to_numeric(df["lat"], errors="coerce"),
-            lon=pd.to_numeric(df["lon"], errors="coerce"),
-            Set=df["CHP"].replace({"yes": "CHP", "no": "PP"}),
-            Efficiency=BTU_PER_KWH / df["Heat rate (Btu per kWh)"],
-        )
-        .query("Status in @status_list")
-        .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
-        .pipe(
-            lambda x: x.replace(
-                {"Fueltype": fueltype_dict, "Technology": technology_dict}
-            )
-        )
-        .pipe(clean_name)
-        .pipe(config_filter, config)
+            .combine_first(mothballed_retirement)
+        ),
+        Set=lambda df: df["CHP"].replace({"yes": "CHP", "no": "PP"}),
+        Efficiency=lambda df: BTU_PER_KWH / df["Heat rate (Btu per kWh)"],
+        adjust=lambda df: df.replace(
+            {"Fueltype": fueltype_dict, "Technology": technology_dict}
+        ),
     )
-
-    return df_final
 
 
 def GGTPT(raw=False, update=False, config=None):
@@ -2099,28 +2097,15 @@ def GGTPT(raw=False, update=False, config=None):
         "GEM unit ID": "projectID",
     }
 
-    status_list = config["GGTPT"].get("status", ["operating"])  # noqa: F841
-
-    df = df.rename(columns=RENAME_COLUMNS)
-    df_final = (
-        df.pipe(set_column_name, "GGTPT")
-        .pipe(convert_to_short_name)
-        .dropna(subset="Capacity")
-        .assign(
-            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
-            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
-            lat=pd.to_numeric(df["lat"], errors="coerce"),
-            lon=pd.to_numeric(df["lon"], errors="coerce"),
-        )
-        .query("Status in @status_list")
-        .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
-        .assign(Fueltype="Geothermal")
-        .assign(Technology="Steam Turbine")
-        .assign(Set="PP")
-        .pipe(clean_name)
-        .pipe(config_filter, config)
+    return _gem_tracker(
+        df,
+        "GGTPT",
+        RENAME_COLUMNS,
+        config,
+        adjust=lambda df: df.assign(
+            Fueltype="Geothermal", Technology="Steam Turbine", Set="PP"
+        ),
     )
-    return df_final
 
 
 def GWPT(raw=False, update=False, config=None):
@@ -2166,28 +2151,15 @@ def GWPT(raw=False, update=False, config=None):
         "Offshore mount unknown": "Offshore",
     }
 
-    status_list = config["GWPT"].get("status", ["operating"])  # noqa: F841
-
-    df = df.rename(columns=RENAME_COLUMNS)
-    df_final = (
-        df.pipe(set_column_name, "GWPT")
-        .pipe(convert_to_short_name)
-        .dropna(subset="Capacity")
-        .assign(
-            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
-            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
-            lat=pd.to_numeric(df["lat"], errors="coerce"),
-            lon=pd.to_numeric(df["lon"], errors="coerce"),
-        )
-        .query("Status in @status_list")
-        .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
-        .pipe(lambda x: x.replace({"Technology": technology_dict}))
-        .assign(Fueltype="Wind")
-        .assign(Set="PP")
-        .pipe(clean_name)
-        .pipe(config_filter, config)
+    return _gem_tracker(
+        df,
+        "GWPT",
+        RENAME_COLUMNS,
+        config,
+        adjust=lambda df: df.replace({"Technology": technology_dict}).assign(
+            Fueltype="Wind", Set="PP"
+        ),
     )
-    return df_final
 
 
 def GSPT(raw=False, update=False, config=None):
@@ -2231,28 +2203,15 @@ def GSPT(raw=False, update=False, config=None):
         "Assumed PV": "PV",
     }
 
-    status_list = config["GSPT"].get("status", ["operating"])  # noqa: F841
-
-    df = df.rename(columns=RENAME_COLUMNS)
-    df_final = (
-        df.pipe(set_column_name, "GSPT")
-        .pipe(convert_to_short_name)
-        .dropna(subset="Capacity")
-        .assign(
-            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
-            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
-            lat=pd.to_numeric(df["lat"], errors="coerce"),
-            lon=pd.to_numeric(df["lon"], errors="coerce"),
-        )
-        .query("Status in @status_list")
-        .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
-        .pipe(lambda x: x.replace({"Technology": technology_dict}))
-        .assign(Fueltype="Solar")
-        .assign(Set="PP")
-        .pipe(clean_name)
-        .pipe(config_filter, config)
+    return _gem_tracker(
+        df,
+        "GSPT",
+        RENAME_COLUMNS,
+        config,
+        adjust=lambda df: df.replace({"Technology": technology_dict}).assign(
+            Fueltype="Solar", Set="PP"
+        ),
     )
-    return df_final
 
 
 def GGPT(raw=False, update=False, config=None):
@@ -2321,38 +2280,24 @@ def GGPT(raw=False, update=False, config=None):
         "no": "PP",
     }
 
-    status_list = config["GGPT"].get("status", ["operating"])  # noqa: F841
+    mothballed_retirement = _mothballed_retirement(df["Status"], config, "GGPT")
 
-    df = df.rename(columns=RENAME_COLUMNS)
-
-    # conservative assumption that mothballed plants (without fixed retirement
-    # date) went out of operation in 2024
-    mothballed_retirement = df["Status"].apply(
-        lambda x: 2024 if x == "mothballed" else np.nan
-    )
-
-    df_final = (
-        df.pipe(set_column_name, "GGPT")
-        .pipe(convert_to_short_name)
-        .dropna(subset="Capacity")
-        .assign(
-            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
-            DateOut=pd.to_numeric(df["DateOut"], errors="coerce")
+    return _gem_tracker(
+        df,
+        "GGPT",
+        RENAME_COLUMNS,
+        config,
+        DateOut=lambda df: (
+            pd.to_numeric(df["DateOut"], errors="coerce")
             .combine_first(df["Planned retire"])
-            .combine_first(mothballed_retirement),
-            lat=pd.to_numeric(df["lat"], errors="coerce"),
-            lon=pd.to_numeric(df["lon"], errors="coerce"),
-            Capacity=pd.to_numeric(df["Capacity"], errors="coerce"),
-            Fueltype=df.apply(classify_fuel, axis=1),
-        )
-        .query("Status in @status_list")
-        .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
-        .pipe(lambda x: x.replace({"Technology": technology_dict}))
-        .pipe(lambda x: x.replace({"Set": set_dict}))
-        .pipe(clean_name)
-        .pipe(config_filter, config)
+            .combine_first(mothballed_retirement)
+        ),
+        Capacity=lambda df: pd.to_numeric(df["Capacity"], errors="coerce"),
+        Fueltype=lambda df: df.apply(classify_fuel, axis=1),
+        adjust=lambda df: df.replace({"Technology": technology_dict}).replace(
+            {"Set": set_dict}
+        ),
     )
-    return df_final
 
 
 def GHPT(raw=False, update=False, config=None):
@@ -2398,27 +2343,15 @@ def GHPT(raw=False, update=False, config=None):
         "conventional and run-of-river": "Reservoir",
         "unknown": "Run-Of-River",
     }
-    status_list = config["GHPT"].get("status", ["operating"])  # noqa: F841
-    df = df.rename(columns=RENAME_COLUMNS)
-    df_final = (
-        df.pipe(set_column_name, "GHPT")
-        .pipe(convert_to_short_name)
-        .dropna(subset="Capacity")
-        .assign(
-            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
-            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
-            lat=pd.to_numeric(df["lat"], errors="coerce"),
-            lon=pd.to_numeric(df["lon"], errors="coerce"),
-        )
-        .query("Status in @status_list")
-        .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
-        .pipe(lambda x: x.replace({"Technology": technology_dict}))
-        .assign(Fueltype="Hydro")
-        .assign(Set="PP")
-        .pipe(clean_name)
-        .pipe(config_filter, config)
+    return _gem_tracker(
+        df,
+        "GHPT",
+        RENAME_COLUMNS,
+        config,
+        adjust=lambda df: df.replace({"Technology": technology_dict}).assign(
+            Fueltype="Hydro", Set="PP"
+        ),
     )
-    return df_final
 
 
 def GEM(raw=False, update=False, config=None):

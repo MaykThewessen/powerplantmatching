@@ -125,6 +125,14 @@ def get_raw_file(name, update=False, config=None, skip_retrieve=False):
     return path
 
 
+def drop_logged(df, source, reason, keep):
+    """Keep the rows where ``keep(df)`` holds; log the dropped count at debug level."""
+    mask = keep(df)
+    if dropped := int((~mask).sum()):
+        logger.debug(f"{source}: dropped {dropped} of {len(df)} rows ({reason})")
+    return df[mask]
+
+
 def config_filter(df, config):
     """
     Convenience function to filter data source according to the config.yaml
