@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 [build-system]
-requires = ["setuptools>=64", "setuptools_scm>=8"]
+requires = ["setuptools>=77", "setuptools_scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -14,7 +14,9 @@ readme="README.md"
 authors = [{ name = "Fabian Hofmann (FIAS)", email = "fabianmarikhofmann@gmail.com" },
 { name = "Jonas Hoersch (KIT)" },
 { name = "Fabian Gotzens (FZ Jülich)" }]
-license = { file = "LICENSE" }
+# code is MIT, package_data is CC0-1.0 (see REUSE.toml)
+license = "MIT AND CC0-1.0"
+license-files = ["LICENSES/MIT.txt", "LICENSES/CC0-1.0.txt"]
 classifiers=[
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -22,7 +24,6 @@ classifiers=[
     "Programming Language :: Python :: 3.14",
     "Environment :: Console",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Natural Language :: English",
     "Operating System :: OS Independent",
 ]
@@ -44,7 +45,6 @@ dependencies = [
     "requests",
     "matplotlib",
     "geopy",
-    "xlrd",
     "unidecode",
     "entsoe-py>=0.8",
     "deprecation",
@@ -102,6 +102,9 @@ include = ["powerplantmatching"]
 # Pytest settings
 
 [tool.pytest.ini_options]
+markers = [
+    "github_actions: tests that download released data from GitHub",
+]
 filterwarnings = [
     "error::DeprecationWarning", # Raise all DeprecationWarnings as errors
     "error::FutureWarning",      # Raise all FutureWarnings as errors
