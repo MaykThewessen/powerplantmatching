@@ -62,17 +62,15 @@ def df_opsd():
 def test_eic_matching_basic(df_entsoe, df_opsd):
     """EIC matching correctly pairs plants sharing EIC codes."""
     labels = ["ENTSOE", "OPSD"]
-    matches, idx0, idx1 = _match_by_eic(df_entsoe, df_opsd, labels)
+    matches = _match_by_eic(df_entsoe, df_opsd, labels)
 
     # Eemshavencentrale (0) ↔ Eemshaven coal (0) via EMSA
     # Eemscentrale (1) ↔ Eems gas (1) via 008xG
-    assert len(matches) == 2
-    assert set(idx0) == {0, 1}
-    assert set(idx1) == {0, 1}
-
-    # Maasvlakte (2) and Rijnmond (2) should NOT match (no shared EIC)
-    assert 2 not in idx0
-    assert 2 not in idx1
+    # Maasvlakte (2) and Rijnmond (2) do not match (no shared EIC)
+    assert matches.to_dict("records") == [
+        {"ENTSOE": 0, "OPSD": 0},
+        {"ENTSOE": 1, "OPSD": 1},
+    ]
 
 
 def test_eic_matching_no_eic_column():
@@ -80,9 +78,8 @@ def test_eic_matching_no_eic_column():
     df0 = pd.DataFrame({"Name": ["Plant A"], "Capacity": [100]})
     df1 = pd.DataFrame({"Name": ["Plant B"], "Capacity": [200], "EIC": [{"CODE1"}]})
 
-    matches, idx0, idx1 = _match_by_eic(df0, df1, ["A", "B"])
+    matches = _match_by_eic(df0, df1, ["A", "B"])
     assert matches.empty
-    assert len(idx0) == 0
 
 
 def test_eic_matching_empty_sets():
@@ -90,7 +87,7 @@ def test_eic_matching_empty_sets():
     df0 = pd.DataFrame({"Name": ["A"], "EIC": [set()]})
     df1 = pd.DataFrame({"Name": ["B"], "EIC": [set()]})
 
-    matches, _, _ = _match_by_eic(df0, df1, ["X", "Y"])
+    matches = _match_by_eic(df0, df1, ["X", "Y"])
     assert matches.empty
 
 
@@ -99,10 +96,9 @@ def test_eic_matching_nan_values():
     df0 = pd.DataFrame({"Name": ["A", "B"], "EIC": [{np.nan}, {"CODE1"}]})
     df1 = pd.DataFrame({"Name": ["X", "Y"], "EIC": [{np.nan}, {"CODE1"}]})
 
-    matches, idx0, idx1 = _match_by_eic(df0, df1, ["L", "R"])
+    matches = _match_by_eic(df0, df1, ["L", "R"])
     # Only CODE1 should match, not nan
-    assert len(matches) == 1
-    assert 0 not in idx0  # row with {nan} not matched
+    assert matches.to_dict("records") == [{"L": 1, "R": 1}]
 
 
 def test_eic_matching_nan_only():
@@ -110,7 +106,7 @@ def test_eic_matching_nan_only():
     df0 = pd.DataFrame({"Name": ["A"], "EIC": [None]})
     df1 = pd.DataFrame({"Name": ["B"], "EIC": [None]})
 
-    matches, _, _ = _match_by_eic(df0, df1, ["X", "Y"])
+    matches = _match_by_eic(df0, df1, ["X", "Y"])
     assert matches.empty
 
 
@@ -120,10 +116,9 @@ def test_eic_matching_one_to_one():
     df0 = pd.DataFrame({"Name": ["Plant A"], "EIC": [{"C1", "C2"}]})
     df1 = pd.DataFrame({"Name": ["Plant X", "Plant Y"], "EIC": [{"C1"}, {"C2"}]})
 
-    matches, idx0, idx1 = _match_by_eic(df0, df1, ["src0", "src1"])
+    matches = _match_by_eic(df0, df1, ["src0", "src1"])
 
     assert matches.empty
-    assert not idx0 and not idx1
 
 
 def test_eic_matching_non_set_values():
@@ -131,9 +126,8 @@ def test_eic_matching_non_set_values():
     df0 = pd.DataFrame({"Name": ["A", "B"], "EIC": ["CODE1", {"CODE2"}]})
     df1 = pd.DataFrame({"Name": ["X", "Y"], "EIC": [{"CODE1"}, {"CODE2"}]})
 
-    matches, idx0, idx1 = _match_by_eic(df0, df1, ["L", "R"])
-    assert len(matches) == 2
-    assert idx0 == idx1 == {0, 1}
+    matches = _match_by_eic(df0, df1, ["L", "R"])
+    assert matches.to_dict("records") == [{"L": 0, "R": 0}, {"L": 1, "R": 1}]
 
 
 @pytest.mark.parametrize("codes", [["C2", "C1", "C1"], {"C1", "C2"}, "C1"])
@@ -171,9 +165,8 @@ def test_reduce_preserves_identifiers_across_sources(codes: object) -> None:
 def test_eic_matching_lists_and_ambiguous_scheme() -> None:
     left = pd.DataFrame({"EIC": [["C1", "C2"], ["SCHEME"]]}, index=[10, 20])
     right = pd.DataFrame({"EIC": [["C1"], ["SCHEME"], ["SCHEME"]]}, index=[30, 40, 50])
-    matches, idx0, idx1 = _match_by_eic(left, right, ["A", "B"])
+    matches = _match_by_eic(left, right, ["A", "B"])
     assert matches.to_dict("records") == [{"A": 10, "B": 30}]
-    assert idx0 == {10} and idx1 == {30}
 
 
 def test_eic_matching_rejects_duplicate_index() -> None:

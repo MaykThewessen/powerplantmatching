@@ -7,7 +7,7 @@ Functions for linking and combining different datasets
 """
 
 import logging
-from collections.abc import Hashable, Sequence
+from collections.abc import Sequence
 from itertools import combinations
 
 import numpy as np
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 def _match_by_eic(
     df0: pd.DataFrame, df1: pd.DataFrame, labels: Sequence[str]
-) -> tuple[pd.DataFrame, set[Hashable], set[Hashable]]:
+) -> pd.DataFrame:
     """
     Deterministic matching of two datasets by EIC (Energy Identification Code).
 
@@ -48,16 +48,8 @@ def _match_by_eic(
     -------
     matches : pd.DataFrame
         DataFrame with columns ``labels``, containing matched index pairs.
-    matched_idx0 : set
-        Indices from df0 that were matched.
-    matched_idx1 : set
-        Indices from df1 that were matched.
     """
-    empty: tuple[pd.DataFrame, set[Hashable], set[Hashable]] = (
-        pd.DataFrame(columns=list(labels)),
-        set(),
-        set(),
-    )
+    empty = pd.DataFrame(columns=list(labels))
 
     if len(labels) != 2 or labels[0] == labels[1] or "EIC" in labels:
         raise ValueError(
@@ -82,8 +74,6 @@ def _match_by_eic(
         1
     ) & links.groupby(labels[1])[labels[0]].transform("size").eq(1)
     matches = links.loc[isolated].reset_index(drop=True)
-    matched_idx0 = set(matches[labels[0]])
-    matched_idx1 = set(matches[labels[1]])
 
     logger.info(
         "EIC matching: %d deterministic matches between `%s` and `%s`",
@@ -92,7 +82,7 @@ def _match_by_eic(
         labels[1],
     )
 
-    return matches, matched_idx0, matched_idx1
+    return matches
 
 
 def best_matches(links: pd.DataFrame) -> pd.DataFrame:
@@ -118,8 +108,9 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
         dataframes or csv-files to use for the matching
     labels : list of strings
         Names of the databases for the resulting dataframe
-
-
+    **matchargs
+        Passed to ``linkage.match``. The one-to-one selection runs once over
+        the accepted links of all countries.
     """
     if config is None:
         config = get_config()
@@ -133,19 +124,14 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
         logger.warning(msg + f"{used_deprecated_args}")
 
     dfs = list(map(read_csv_if_string, dfs))
-    if "singlematch" not in matchargs:
-        matchargs["singlematch"] = True
 
     # Resolve isolated exact-EIC pairs before fuzzy matching.
-    eic_matches, matched_idx0, matched_idx1 = _match_by_eic(dfs[0], dfs[1], labels)
+    eic_matches = _match_by_eic(dfs[0], dfs[1], labels)
 
     # Remove EIC-matched rows from the fuzzy input
-    remaining = [
-        dfs[0].drop(index=matched_idx0, errors="ignore"),
-        dfs[1].drop(index=matched_idx1, errors="ignore"),
-    ]
+    remaining = [df.drop(index=eic_matches[label]) for df, label in zip(dfs, labels)]
 
-    # Compare only the residual records.
+    # Compare only the residual records; select one-to-one links once below.
     def country_link(dfs, country):
         # country_selector for both dataframes
         sel_country_b = [df["Country"] == country for df in dfs]
