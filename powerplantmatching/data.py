@@ -1809,18 +1809,15 @@ def GBPT(raw=False, update=False, config=None):
     """
     config = get_config() if config is None else config
     fn = get_raw_file("GBPT", update=update, config=config)
-    try:
-        large = pd.read_excel(fn, sheet_name="Data")
-        small = pd.read_excel(fn, sheet_name="Below Threshold")
-        df = pd.concat([large, small], ignore_index=True)
-    except Exception as e:
-        if "Below Threshold" in e.args[0]:
+    with pd.ExcelFile(fn) as excel:
+        sheets = [excel.parse("Data")]
+        if "Below Threshold" in excel.sheet_names:
+            sheets.append(excel.parse("Below Threshold"))
+        else:
             logger.info(
                 "In newer versions of the dataset, the sheet 'Below Threshold' does not exist anymore."
             )
-            df = pd.read_excel(fn, sheet_name="Data")
-        else:
-            logger.error(e)
+    df = pd.concat(sheets, ignore_index=True)
 
     if raw:
         return df
