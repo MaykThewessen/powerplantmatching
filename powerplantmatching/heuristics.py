@@ -519,7 +519,7 @@ def derive_vintage_cohorts_from_statistics(df, base_year=2015, config=None):
             add.Fueltype = dfs.Fueltype.iloc[0]
             add.Set = dfs.Set.iloc[0]
             dfe = pd.concat([dfe, add[add.Capacity > 0.0]], ignore_index=True)
-    dfe.Year = dfe.Year.apply(pd.to_numeric)
+    dfe.Year = pd.to_numeric(dfe.Year)
     dfe.rename(columns={"Year": "DateIn"}, inplace=True)
     dfe = dfe.assign(DateRetrofit=dfe.DateIn)
     return dfe[~np.isclose(dfe.Capacity, 0)]

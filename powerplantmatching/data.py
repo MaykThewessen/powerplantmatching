@@ -1526,7 +1526,7 @@ def BNETZA(
         )
         .fillna(bnetza.Ort)
         .str.strip(),
-        DateIn=bnetza.DateIn.str[:4].apply(pd.to_numeric, errors="coerce"),
+        DateIn=pd.to_numeric(bnetza.DateIn.str[:4], errors="coerce"),
         Blockname=bnetza.Blockname.replace(
             {
                 ".*(GT|gasturbine).*": "OCGT",
@@ -1887,10 +1887,10 @@ def GBPT(raw=False, update=False, config=None):
         .pipe(convert_to_short_name)
         .dropna(subset="Capacity")
         .assign(
-            DateIn=df["DateIn"].apply(pd.to_numeric, errors="coerce"),
-            DateOut=df["DateOut"].apply(pd.to_numeric, errors="coerce"),
-            lat=df["lat"].apply(pd.to_numeric, errors="coerce"),
-            lon=df["lon"].apply(pd.to_numeric, errors="coerce"),
+            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
+            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
+            lat=pd.to_numeric(df["lat"], errors="coerce"),
+            lon=pd.to_numeric(df["lon"], errors="coerce"),
             Fueltype=df["Fueltype"].apply(
                 lambda v: fueltype_dict[v.split(",")[0].strip()]
             ),
@@ -1950,10 +1950,10 @@ def GNPT(raw=False, update=False, config=None):
                 df["Name"]
                 + df["Unit Name"].fillna("").apply(lambda x: f" {x}" if x else "")
             ),
-            DateIn=df["DateIn"].apply(pd.to_numeric, errors="coerce"),
-            DateOut=df["DateOut"].apply(pd.to_numeric, errors="coerce"),
-            lat=df["lat"].apply(pd.to_numeric, errors="coerce"),
-            lon=df["lon"].apply(pd.to_numeric, errors="coerce"),
+            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
+            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
+            lat=pd.to_numeric(df["lat"], errors="coerce"),
+            lon=pd.to_numeric(df["lon"], errors="coerce"),
         )
         .query("Status in @status_list")
         .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
@@ -2021,7 +2021,7 @@ def GCPT(raw=False, update=False, config=None):
         "ultra-supercritical": "Steam Turbine",
     }
 
-    planned_retirement = df["Planned retirement"].apply(pd.to_numeric, errors="coerce")
+    planned_retirement = pd.to_numeric(df["Planned retirement"], errors="coerce")
 
     # conservative assumption that mothballed plants (without fixed retirement
     # date) went out of operation in 2024
@@ -2043,13 +2043,12 @@ def GCPT(raw=False, update=False, config=None):
                 df["Name"]
                 + df["Unit name"].fillna("").apply(lambda x: f" {x}" if x else "")
             ),
-            DateIn=df["DateIn"].apply(pd.to_numeric, errors="coerce"),
-            DateOut=df["DateOut"]
-            .apply(pd.to_numeric, errors="coerce")
+            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
+            DateOut=pd.to_numeric(df["DateOut"], errors="coerce")
             .combine_first(planned_retirement)
             .combine_first(mothballed_retirement),
-            lat=df["lat"].apply(pd.to_numeric, errors="coerce"),
-            lon=df["lon"].apply(pd.to_numeric, errors="coerce"),
+            lat=pd.to_numeric(df["lat"], errors="coerce"),
+            lon=pd.to_numeric(df["lon"], errors="coerce"),
             Set=df["CHP"].replace({"yes": "CHP", "no": "PP"}),
             Efficiency=BTU_PER_KWH / df["Heat rate (Btu per kWh)"],
         )
@@ -2108,10 +2107,10 @@ def GGTPT(raw=False, update=False, config=None):
         .pipe(convert_to_short_name)
         .dropna(subset="Capacity")
         .assign(
-            DateIn=df["DateIn"].apply(pd.to_numeric, errors="coerce"),
-            DateOut=df["DateOut"].apply(pd.to_numeric, errors="coerce"),
-            lat=df["lat"].apply(pd.to_numeric, errors="coerce"),
-            lon=df["lon"].apply(pd.to_numeric, errors="coerce"),
+            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
+            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
+            lat=pd.to_numeric(df["lat"], errors="coerce"),
+            lon=pd.to_numeric(df["lon"], errors="coerce"),
         )
         .query("Status in @status_list")
         .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
@@ -2175,10 +2174,10 @@ def GWPT(raw=False, update=False, config=None):
         .pipe(convert_to_short_name)
         .dropna(subset="Capacity")
         .assign(
-            DateIn=df["DateIn"].apply(pd.to_numeric, errors="coerce"),
-            DateOut=df["DateOut"].apply(pd.to_numeric, errors="coerce"),
-            lat=df["lat"].apply(pd.to_numeric, errors="coerce"),
-            lon=df["lon"].apply(pd.to_numeric, errors="coerce"),
+            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
+            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
+            lat=pd.to_numeric(df["lat"], errors="coerce"),
+            lon=pd.to_numeric(df["lon"], errors="coerce"),
         )
         .query("Status in @status_list")
         .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
@@ -2240,10 +2239,10 @@ def GSPT(raw=False, update=False, config=None):
         .pipe(convert_to_short_name)
         .dropna(subset="Capacity")
         .assign(
-            DateIn=df["DateIn"].apply(pd.to_numeric, errors="coerce"),
-            DateOut=df["DateOut"].apply(pd.to_numeric, errors="coerce"),
-            lat=df["lat"].apply(pd.to_numeric, errors="coerce"),
-            lon=df["lon"].apply(pd.to_numeric, errors="coerce"),
+            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
+            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
+            lat=pd.to_numeric(df["lat"], errors="coerce"),
+            lon=pd.to_numeric(df["lon"], errors="coerce"),
         )
         .query("Status in @status_list")
         .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
@@ -2337,14 +2336,13 @@ def GGPT(raw=False, update=False, config=None):
         .pipe(convert_to_short_name)
         .dropna(subset="Capacity")
         .assign(
-            DateIn=df["DateIn"].apply(pd.to_numeric, errors="coerce"),
-            DateOut=df["DateOut"]
-            .apply(pd.to_numeric, errors="coerce")
+            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
+            DateOut=pd.to_numeric(df["DateOut"], errors="coerce")
             .combine_first(df["Planned retire"])
             .combine_first(mothballed_retirement),
-            lat=df["lat"].apply(pd.to_numeric, errors="coerce"),
-            lon=df["lon"].apply(pd.to_numeric, errors="coerce"),
-            Capacity=df["Capacity"].apply(pd.to_numeric, errors="coerce"),
+            lat=pd.to_numeric(df["lat"], errors="coerce"),
+            lon=pd.to_numeric(df["lon"], errors="coerce"),
+            Capacity=pd.to_numeric(df["Capacity"], errors="coerce"),
             Fueltype=df.apply(classify_fuel, axis=1),
         )
         .query("Status in @status_list")
@@ -2407,10 +2405,10 @@ def GHPT(raw=False, update=False, config=None):
         .pipe(convert_to_short_name)
         .dropna(subset="Capacity")
         .assign(
-            DateIn=df["DateIn"].apply(pd.to_numeric, errors="coerce"),
-            DateOut=df["DateOut"].apply(pd.to_numeric, errors="coerce"),
-            lat=df["lat"].apply(pd.to_numeric, errors="coerce"),
-            lon=df["lon"].apply(pd.to_numeric, errors="coerce"),
+            DateIn=pd.to_numeric(df["DateIn"], errors="coerce"),
+            DateOut=pd.to_numeric(df["DateOut"], errors="coerce"),
+            lat=pd.to_numeric(df["lat"], errors="coerce"),
+            lon=pd.to_numeric(df["lon"], errors="coerce"),
         )
         .query("Status in @status_list")
         .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
