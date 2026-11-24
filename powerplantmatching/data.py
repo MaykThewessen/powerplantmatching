@@ -47,6 +47,16 @@ logger = logging.getLogger(__name__)
 cget = pycountry.countries.get
 net_caps = get_config()["display_net_caps"]
 
+# Errors raised by the ENTSOE client for network failures or rejected requests.
+ENTSOE_API_ERRORS = (
+    requests.RequestException,
+    entsoe.exceptions.NoMatchingDataError,
+    entsoe.exceptions.InvalidBusinessParameterError,
+    entsoe.exceptions.InvalidParameterError,
+    entsoe.exceptions.InvalidPSRTypeError,
+    entsoe.exceptions.PaginationError,
+)
+
 
 def BEYONDCOAL(raw=False, update=False, config=None):
     """
@@ -843,6 +853,8 @@ def ENTSOE(
             logger.warning(
                 f"Data for area(s) {', '.join(not_retrieved)} could not be retrieved."
             )
+        if not dfs:
+            raise entsoe.exceptions.NoMatchingDataError("No area returned data")
 
         return pd.concat(dfs)
 
@@ -852,15 +864,18 @@ def ENTSOE(
         df = pd.read_csv(path, index_col=0)
     else:
         token = entsoe_token or config.get("entsoe_token")
-        try:
-            if not token:
-                raise ValueError("No entsoe_token given")
-            df = retrieve_data(token)
-            df.to_csv(path)
-        except Exception as e:
-            logger.warning(
-                f"ENTSOE API retrieval failed: {e}. Falling back to archive."
-            )
+        df = None
+        if not token:
+            logger.warning("No entsoe_token given. Falling back to archive.")
+        else:
+            try:
+                df = retrieve_data(token)
+                df.to_csv(path)
+            except ENTSOE_API_ERRORS as e:
+                logger.warning(
+                    f"ENTSOE API retrieval failed: {e!r}. Falling back to archive."
+                )
+        if df is None:
             df = pd.read_csv(get_raw_file("ENTSOE", config=config), index_col=0)
 
     if raw:
