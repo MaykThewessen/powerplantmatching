@@ -297,8 +297,7 @@ def powerplants(
         else:
             matched = matched[matched.lat.notnull()]
 
-    matched = matched.reset_index(drop=True).rename_axis("id")
-    matched.to_csv(fn, index_label="id", encoding="utf-8")
+    matched.reset_index(drop=True).to_csv(fn, index_label="id", encoding="utf-8")
 
     if extend_by_vres:
         matched = extend_by_VRE(
