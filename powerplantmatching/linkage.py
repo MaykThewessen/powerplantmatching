@@ -11,15 +11,17 @@ belief update over a 0.5 prior: every field maps its similarity linearly onto
 its ``[low, high]`` probability bounds and updates the running belief. The
 comparators are vectorised: symmetric best-token Jaro-Winkler for names, a factorised
 q-gram Dice for categorical fields, a min/max ratio for capacity and a haversine
-linear falloff for position (5 km cutoff).
+linear falloff for position.
 
-The bounds and thresholds originate in PR #301's GEO/GPD benchmark. Symmetric
+Thresholds, bounds and the geo cutoff live in the ``matching`` block of
+``config.yaml``. They originate in PR #301's GEO/GPD benchmark. Symmetric
 name scoring and one-to-one assignment change its results and require separate
 dataset validation before claiming the benchmark's precision or recall.
 """
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -29,7 +31,8 @@ from rapidfuzz.distance import JaroWinkler
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import min_weight_full_bipartite_matching
 
-GEO_MAX_DISTANCE_M = 5000.0
+from .core import get_config
+
 BLOCK_CELLS = 2_000_000
 EARTH_RADIUS_M = 6_371_000.0
 UNMATCHED_COST = 2.0
@@ -142,8 +145,10 @@ def _geo_features(frame: pd.DataFrame, column: str) -> tuple[np.ndarray, np.ndar
     )
 
 
-def _geo_matrix(left: tuple, right: tuple, threads: int) -> Comparison:
-    """Haversine falloff from zero distance to ``GEO_MAX_DISTANCE_M``."""
+def _geo_matrix(
+    left: tuple, right: tuple, threads: int, max_distance_m: float
+) -> Comparison:
+    """Haversine falloff from zero distance to ``max_distance_m``."""
     la1, lo1 = (values[:, None] for values in left)
     la2, lo2 = (values[None, :] for values in right)
     h = (
@@ -151,7 +156,7 @@ def _geo_matrix(left: tuple, right: tuple, threads: int) -> Comparison:
         + np.cos(la1) * np.cos(la2) * np.sin((lo2 - lo1) / 2) ** 2
     )
     dist = 2 * EARTH_RADIUS_M * np.arcsin(np.sqrt(np.clip(h, 0, 1)))
-    return np.clip(1 - dist / GEO_MAX_DISTANCE_M, 0.0, None), np.isfinite(dist)
+    return np.clip(1 - dist / max_distance_m, 0.0, None), np.isfinite(dist)
 
 
 @dataclass(frozen=True)
@@ -165,24 +170,27 @@ class FieldSpec:
     high: float
 
 
-LINKAGE_FIELDS = [
-    FieldSpec("Name", _name_features, _name_matrix, 0.09, 0.99),
-    FieldSpec("Fueltype", _qgram_features, _qgram_matrix, 0.09, 0.7),
-    FieldSpec("Country", _qgram_features, _qgram_matrix, 0.0, 0.53),
-    FieldSpec("Capacity", _numeric_features, _numeric_matrix, 0.3, 0.75),
-    FieldSpec("geo", _geo_features, _geo_matrix, 0.1, 0.8),
-]
-LINKAGE_THRESHOLD = 0.85
+COMPARATORS: dict[str, tuple[Callable, Callable]] = {
+    "Name": (_name_features, _name_matrix),
+    "Fueltype": (_qgram_features, _qgram_matrix),
+    "Technology": (_qgram_features, _qgram_matrix),
+    "Country": (_qgram_features, _qgram_matrix),
+    "Capacity": (_numeric_features, _numeric_matrix),
+    "geo": (_geo_features, _geo_matrix),
+}
 
-DEDUP_FIELDS = [
-    FieldSpec("Name", _name_features, _name_matrix, 0.09, 0.99),
-    FieldSpec("Fueltype", _qgram_features, _qgram_matrix, 0.05, 0.65),
-    FieldSpec("Technology", _qgram_features, _qgram_matrix, 0.25, 0.51),
-    FieldSpec("Country", _qgram_features, _qgram_matrix, 0.05, 0.51),
-    FieldSpec("Capacity", _numeric_features, _numeric_matrix, 0.49, 0.51),
-    FieldSpec("geo", _geo_features, _geo_matrix, 0.05, 0.75),
-]
-DEDUP_THRESHOLD = 0.96
+
+def _fields(
+    bounds: dict[str, Sequence[float]], geo_max_distance_m: float
+) -> list[FieldSpec]:
+    """Comparators for the ``[low, high]`` bounds of a config, in config order."""
+    fields = []
+    for column, (low, high) in bounds.items():
+        features, compare = COMPARATORS[column]
+        if column == "geo":
+            compare = partial(compare, max_distance_m=geo_max_distance_m)
+        fields.append(FieldSpec(column, features, compare, low, high))
+    return fields
 
 
 def _accepted_pairs(
@@ -265,11 +273,13 @@ def select_one_to_one(links: pd.DataFrame) -> pd.DataFrame:
 
 
 def _deduplicate(
-    df: pd.DataFrame, labels: Sequence[str], threshold: float, threads: int
+    df: pd.DataFrame,
+    labels: Sequence[str],
+    fields: Sequence[FieldSpec],
+    threshold: float,
+    threads: int,
 ) -> pd.DataFrame:
-    blocks = _accepted_pairs(
-        df, df, DEDUP_FIELDS, threshold, threads, upper_triangle=True
-    )
+    blocks = _accepted_pairs(df, df, fields, threshold, threads, upper_triangle=True)
     idx = df.index.to_numpy()
     a = idx[_stack([li for li, _, _ in blocks], int)]
     b = idx[_stack([ri for _, ri, _ in blocks], int)]
@@ -284,6 +294,7 @@ def match(
     singlematch: bool = False,
     threshold: float | None = None,
     threads: int = -1,
+    config: dict | None = None,
 ) -> pd.DataFrame:
     """
     Link two datasets or deduplicate one.
@@ -291,8 +302,8 @@ def match(
     A single frame is deduplicated (returns reciprocal index pairs as
     ``cliques()`` requires); a list of two frames is linked and additionally
     carries a ``scores`` column. ``singlematch=True`` selects a maximum-weight
-    one-to-one assignment. ``threshold`` overrides the inherited
-    acceptance probability (``DEDUP_THRESHOLD`` / ``LINKAGE_THRESHOLD``);
+    one-to-one assignment. ``threshold`` overrides the acceptance probability
+    of ``config["matching"]`` (``dedup_threshold`` / ``linkage_threshold``);
     ``threads`` is the rapidfuzz worker count, ``-1`` meaning all cores.
     """
     if len(labels) != 2 or labels[0] == labels[1] or "scores" in labels:
@@ -304,19 +315,21 @@ def match(
         raise ValueError("Matching requires a unique index in each source")
     if threshold is not None and not 0 <= threshold <= 1:
         raise ValueError("Matching threshold must be between zero and one")
+    settings = (get_config() if config is None else config)["matching"]
+    geo_max_distance_m = settings["geo_max_distance_m"]
     if isinstance(datasets, pd.DataFrame):
-        cut = DEDUP_THRESHOLD if threshold is None else threshold
-        return _deduplicate(datasets, labels, cut, threads)
+        fields = _fields(settings["dedup_fields"], geo_max_distance_m)
+        cut = settings["dedup_threshold"] if threshold is None else threshold
+        return _deduplicate(datasets, labels, fields, cut, threads)
 
     left, right = datasets
-    cut = LINKAGE_THRESHOLD if threshold is None else threshold
+    fields = _fields(settings["linkage_fields"], geo_max_distance_m)
+    cut = settings["linkage_threshold"] if threshold is None else threshold
     empty = left.empty or right.empty
     blocks = (
         []
         if empty
-        else _accepted_pairs(
-            left, right, LINKAGE_FIELDS, cut, threads, upper_triangle=False
-        )
+        else _accepted_pairs(left, right, fields, cut, threads, upper_triangle=False)
     )
     res = pd.DataFrame(
         {

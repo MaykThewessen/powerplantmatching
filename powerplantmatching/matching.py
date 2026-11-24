@@ -130,7 +130,10 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
         # only append if country appears in both dataframes
         if all(sel.any() for sel in sel_country_b):
             return match(
-                [df[sel] for df, sel in zip(dfs, sel_country_b)], labels, **matchargs
+                [df[sel] for df, sel in zip(dfs, sel_country_b)],
+                labels,
+                config=config,
+                **matchargs,
             )
         else:
             return pd.DataFrame(columns=[*labels, "scores"])
@@ -144,7 +147,7 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
         else:
             links = pd.DataFrame(columns=[*labels, "scores"])
     else:
-        links = match(remaining, labels=labels, **matchargs)
+        links = match(remaining, labels=labels, config=config, **matchargs)
 
     if links.empty:
         fuzzy_matches = pd.DataFrame(columns=labels)

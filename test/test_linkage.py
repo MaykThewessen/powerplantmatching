@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from powerplantmatching import linkage as lk
+from powerplantmatching.core import get_config
 
 BASE = {
     "Name": "Alpha Power Station",
@@ -318,6 +319,16 @@ def test_scores_are_pinned_across_row_blocks(
         0.007209777621185729,
         0.9996611995315136,
     ]
+
+
+def test_matching_settings_come_from_the_config(
+    left: pd.DataFrame, right: pd.DataFrame
+) -> None:
+    config = get_config()
+    strict = {**config, "matching": {**config["matching"], "linkage_threshold": 1.0}}
+
+    assert len(lk.match([left, right], config=config)) == 2
+    assert lk.match([left, right], config=strict).empty
 
 
 def test_empty_input_returns_empty_links(left: pd.DataFrame) -> None:

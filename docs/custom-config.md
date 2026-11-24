@@ -22,3 +22,17 @@ Optionally you can:
 
 - add your ENTSOE security token to the `.powerplantmaching_config.yaml` file. To enable updating the ENTSOE data by yourself. The token can be obtained by following section 2 of the [RESTful API documentation](https://transparency.entsoe.eu/content/static_content/Static%20content/web%20api/Guide.html#_authentication_and_authorisation) of the ENTSOE-E Transparency platform.
 - add your Google API key to the config.yaml file to enable geoparsing. The key can be obtained by following the [instructions](https://developers.google.com/maps/documentation/geocoding/get-api-key).
+
+## Matching settings
+
+The `matching` block tunes the record linkage in `powerplantmatching.linkage.match`. It links two sources and aggregates the units of one source. Each compared field maps its similarity in [0, 1] onto a `[low, high]` probability range and updates a belief that starts at 0.5, in the listed order. A pair is accepted when the belief reaches the threshold. A custom config file replaces the whole `matching` block, so copy all its keys.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `linkage_threshold` | 0.85 | Acceptance probability for links between two sources |
+| `linkage_fields` | Name, Fueltype, Country, Capacity, geo | `[low, high]` bounds per field when linking two sources |
+| `dedup_threshold` | 0.96 | Acceptance probability for duplicate units within one source |
+| `dedup_fields` | Name, Fueltype, Technology, Country, Capacity, geo | `[low, high]` bounds per field when aggregating units |
+| `geo_max_distance_m` | 5000.0 | Distance in metres at which the geo similarity falls to zero |
+
+Field names are `Name`, `Fueltype`, `Technology`, `Country`, `Capacity` and `geo` (the `lat`/`lon` pair).

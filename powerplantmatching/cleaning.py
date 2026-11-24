@@ -515,12 +515,16 @@ def aggregate_units(
         by_country = dict(tuple(candidates.groupby("Country", sort=False)))
         duplicates = pd.concat(
             [
-                match(by_country.get(c, candidates.iloc[:0]), threads=threads)
+                match(
+                    by_country.get(c, candidates.iloc[:0]),
+                    threads=threads,
+                    config=config,
+                )
                 for c in df.Country.unique()
             ]
         )
     else:
-        duplicates = match(candidates, threads=threads)
+        duplicates = match(candidates, threads=threads, config=config)
 
     df = cliques(df, duplicates)
     df = df.groupby("grouped").agg(props_for_groups)
