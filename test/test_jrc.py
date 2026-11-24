@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import logging
 from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
@@ -97,6 +98,17 @@ def test_jrc_missing_plant_capacity_uses_generation_units(
     assert plants.loc["Eemshaven Gas", "Capacity"] == 1410.0
 
 
+def test_jrc_conflicting_plant_capacities_warn_and_keep_the_maximum(
+    config: dict[str, Any], reference: pd.DataFrame, caplog: pytest.LogCaptureFixture
+) -> None:
+    reference.loc[0, "capacity_p"] = 1400.0
+    write_archive(Path(config["JRC_PPDB_OPEN"]["url"]), reference)
+    with caplog.at_level(logging.WARNING, logger="powerplantmatching.data"):
+        plants = data.JRC_PPDB_OPEN(update=True, config=config).set_index("Name")
+    assert "conflicting production capacities for 1 EICs" in caplog.text
+    assert plants.loc["Eemshaven Gas", "Capacity"] == 1410.0
+
+
 def test_jrc_enrichment_uses_both_identifier_levels_and_preserves_existing_points(
     reference: pd.DataFrame,
 ) -> None:
@@ -159,6 +171,23 @@ def test_entsoe_uses_jrc_coordinates_without_replacing_capacity(
     assert plants.EIC.iloc[0] == GAS_EIC
     assert plants[["lat", "lon"]].iloc[0].tolist() == [53.0, 6.0]
     assert plants.GeopositionSource.iloc[0] == ["JRC_PPDB_OPEN@1.00:eic_p"]
+
+
+def test_entsoe_rejects_an_unknown_coordinate_source(
+    config: dict[str, Any], tmp_path: Path
+) -> None:
+    archive = tmp_path / "entsoe.csv"
+    pd.DataFrame(
+        {
+            "Name": ["Eemshaven Gas"],
+            "Production Type": ["Fossil Gas"],
+            "Installed Capacity [MW]": [1450.0],
+        },
+        index=[GAS_EIC],
+    ).to_csv(archive)
+    config["ENTSOE"].update(url=str(archive), fn="entsoe.csv", coordinate_source="OSM")
+    with pytest.raises(ValueError, match="Unknown ENTSOE coordinate source: OSM"):
+        data.ENTSOE(config=config)
 
 
 def test_eic_enrichment_survives_the_combined_pipeline_and_cache(
