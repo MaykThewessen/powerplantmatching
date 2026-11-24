@@ -90,7 +90,7 @@ def collect(
         update = True
 
     if update:
-        dfs = parmap(df_by_name, datasets)
+        dfs = parmap(df_by_name, datasets, config=config)
         matched = combine_multiple_datasets(
             dfs, datasets, config=config, **matchargs
         ).rename_axis("id")

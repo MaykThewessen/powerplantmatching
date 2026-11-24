@@ -16,7 +16,13 @@ import pandas as pd
 from .cleaning import clean_technology
 from .core import get_config, get_obj_if_Acc
 from .linkage import match, select_one_to_one
-from .utils import collect_unique_strings, get_name, parmap, read_csv_if_string
+from .utils import (
+    collect_unique_strings,
+    get_name,
+    parmap,
+    parmap_processes,
+    read_csv_if_string,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -266,8 +272,12 @@ def link_multiple_datasets(
             dfs_lbs[:2], dfs_lbs[2:], config=config, **matchargs
         )
 
+    if parmap_processes(config) > 1:
+        # Each process runs one comparison; one rapidfuzz worker per process
+        # avoids oversubscribing the cores.
+        matchargs.setdefault("threads", 1)
     mapargs = [[dfs[c], dfs[d], labels[c], labels[d]] for c, d in combs]
-    all_matches = parmap(comp_dfs, mapargs)
+    all_matches = parmap(comp_dfs, mapargs, config=config)
 
     return cross_matches(all_matches, labels=labels)
 

@@ -376,6 +376,17 @@ def fun(f, q_in, q_out):
         q_out.put((i, f(x)))
 
 
+def parmap_processes(config=None, threads=None):
+    """Return the number of processes ``parmap`` uses for these settings."""
+    if config is None:
+        config = get_config()
+    if threads is None:
+        threads = config["parallel_processes"]
+    if isinstance(threads, bool):
+        threads = config.get("process_limit", 1)
+    return threads
+
+
 def parmap(f, arg_list, config=None, threads=None):
     """
     Parallel mapping function. Use this function to parallelly map function
@@ -394,14 +405,7 @@ def parmap(f, arg_list, config=None, threads=None):
     threads : int, default None
         number of parallel threads
     """
-    if config is None:
-        config = get_config()
-
-    if threads is None:
-        threads = config["parallel_processes"]
-    if isinstance(threads, bool):
-        threads = config.get("process_limit", 1)
-
+    threads = parmap_processes(config, threads)
     if threads > 1:
         nprocs = min(multiprocessing.cpu_count(), threads)
         logger.info(f"Run process with {nprocs} parallel threads.")
