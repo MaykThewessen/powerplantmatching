@@ -17,17 +17,41 @@ SPDX-License-Identifier: MIT
 * Add optional `JRC_PPDB_OPEN` importer with normalized fuel types, both EIC levels and production capacity preserved once per plant. Conflicting capacities are reported; ambiguous locations remain missing.
 * Rebuild cached datasets with `powerplants(update=True)` after these matching and schema changes. Scores inherited from PR #301 need fresh dataset validation under the symmetric comparison and assignment rules.
 
-* OSM dataset upgraded from a Europe-only snapshot (`osm_europe.csv`) to a global snapshot (`osm_global.csv.gz` taken from [`osm-powerplants`](https://github.com/open-energy-transition/osm-powerplants).
-* Drop support for Python 3.10, add support for Python 3.14. Minimum required Python version is now 3.11.
-* Bugfix isinstance check in `powerplantmatching.utils.read_csv_if_string()` to correctly handle string input for data source.
-* Add support for pandas 3.
-* Bug fixes: avoid leaks in mutable arguments, fix MASTR for biogas unit with wind fueltype, drop outdated argument to OPSD.,
+* **Breaking change:** The option `matched_data_url` in the config must now be an http(s) URL; local paths no longer work.
 
-## [v0.8.1](https:://github.com/PyPSA/powerplantmatching/releases/tag/v0.8.1) (11th February 2026)
+* **Feature:** `pm.powerplants(from_url=...)` now also accepts a release tag starting with `v` (e.g. `"v0.9.0"`) or an http(s) URL of a CSV file.
+
+* Avoid country conversion warnings for IRENASTAT regional aggregates (`Eurasia` and `Oceania`) while preserving the original dataset. ([PR #336](https://github.com/PyPSA/powerplantmatching/pull/336))
+
+* Deprecate the argument `extend_by_vres` of `pm.powerplants()` and the function `extend_by_VRE()`. Both will be removed in v0.11.0. Wind and solar power plants are already included from GEM and MASTR, and the option added them again from outdated OPSD data (2020). ([#232](https://github.com/PyPSA/powerplantmatching/issues/232))
+    * Bugfix: `pm.powerplants(from_url=True)` now applies `extend_by_vres` like the other code paths, and the deprecated argument `extendby_kwargs` now raises a `FutureWarning` instead of a logging error.
+* Replace `six` with the standard library, since `python-dateutil` 4.0 no longer installs it, and exclude pandas 3.1 until `country_converter` supports it. ([PR #335](https://github.com/PyPSA/powerplantmatching/pull/335))
+* Bugfix: `utils.to_categorical_columns()` no longer overwrites the `Fueltype` and `Country` columns with the values of `Set`. ([PR #339](https://github.com/PyPSA/powerplantmatching/pull/339))
+* Bugfix: `aggregate_units()` no longer merges units of the fuel types listed in `fueltypes_with_blocks` in the config section `clean_name` (default: nuclear). Before, a misspelled config key disabled this setting. An empty list no longer raises an error in `clean_name()`. ([PR #332](https://github.com/PyPSA/powerplantmatching/pull/332))
+* Bugfix: `pm.data.GEM()` keeps the source name `GEM` after combining the trackers, so `combine_multiple_datasets` no longer fails on it. ([PR #341](https://github.com/PyPSA/powerplantmatching/pull/341))
+
+## [v0.9.1](https://github.com/PyPSA/powerplantmatching/releases/tag/v0.9.1) (7th October 2026)
+
+* Bugfix: `pm.powerplants()` no longer drops entries that share name, fuel type and country. In v0.9.0, this removed all but one unit of each wind park in the Marktstammdatenregister. The operating wind capacity in Germany fell from 77 GW to 18 GW, and biogas from 7 GW to 3 GW. ([PR #328](https://github.com/PyPSA/powerplantmatching/pull/328))
+* For OPSD EU, use the most specific fuel classification (`energy_source_level_3`) for `Fueltype` when available. Correct the capacity of Borssele 1 nuclear power plant to the net value of 485 MW. ([PR #288](https://github.com/PyPSA/powerplantmatching/pull/288))
+
+## [v0.9.0](https://github.com/PyPSA/powerplantmatching/releases/tag/v0.9.0) (3rd October 2026)
+
+* Updated BEYONDCOAL, IRENASTAT, ENTSOE, JRC, Marktstammdatenregister (August 2026), European Energy Storage Inventory and the Global Energy Monitor datasets (oil and gas, coal, geothermal, nuclear, hydropower) to the latest versions. ([PR #319](https://github.com/PyPSA/powerplantmatching/pull/319))
+* OSM dataset upgraded from a Europe-only snapshot (`osm_europe.csv`) to a global snapshot (`osm_global.csv.gz`) taken from [`osm-powerplants`](https://github.com/open-energy-transition/osm-powerplants). ([PR #292](https://github.com/PyPSA/powerplantmatching/pull/292))
+* Include OSM dataset in the matching. ([PR #311](https://github.com/PyPSA/powerplantmatching/pull/311))
+* Improved matching with EIC codes, which increases the number of matched entries from 26 to 1216. ([PR #312](https://github.com/PyPSA/powerplantmatching/pull/312))
+* In `pm.data.MASTR()`, improved assignment of CHP and PP: units that share a CHP number are only classified as CHP if their capacity matches the electrical CHP capacity. ([PR #313](https://github.com/PyPSA/powerplantmatching/pull/313))
+* Add support for pandas 3. ([PR #294](https://github.com/PyPSA/powerplantmatching/pull/294)) ([PR #317](https://github.com/PyPSA/powerplantmatching/pull/317))
+* Drop support for Python 3.10, add support for Python 3.14. Minimum required Python version is now 3.11. ([PR #310](https://github.com/PyPSA/powerplantmatching/pull/310))
+* Bugfix isinstance check in `powerplantmatching.utils.read_csv_if_string()` to correctly handle string input for data source. ([PR #318](https://github.com/PyPSA/powerplantmatching/pull/318))
+* Bug fixes: avoid leaks in mutable arguments, fix MASTR for biogas unit with wind fueltype, drop outdated argument to OPSD. ([PR #317](https://github.com/PyPSA/powerplantmatching/pull/317))
+
+## [v0.8.1](https://github.com/PyPSA/powerplantmatching/releases/tag/v0.8.1) (11th February 2026)
 
 * Updated Global Energy Monitor / Transition Zero datasets to the latest versions (February 2026) for wind and solar power plants.
 
-## [v0.8.0](https:://github.com/PyPSA/powerplantmatching/releases/tag/v0.8.0) (13th January 2026)
+## [v0.8.0](https://github.com/PyPSA/powerplantmatching/releases/tag/v0.8.0) (13th January 2026)
 
 * Fix 403 Forbidden responses for Zenodo downloads by sending `powerplantmatching/{base_version}` as user agent. ([PR #276](https://github.com/PyPSA/powerplantmatching/pull/276))
 * Added [OpenStreetMap (OSM)](https://github.com/open-energy-transition/osm-powerplants) power plant data as optional data source via `pm.data.OSM()`. Data is provided by the external `osm-powerplants` package. ([PR #272](https://github.com/PyPSA/powerplantmatching/pull/272))
@@ -35,7 +59,7 @@ SPDX-License-Identifier: MIT
 * Update Marktstammdatenregister data for Germany from [open-MaStR (February 25, 2025)](https://zenodo.org/records/14783581).
 * Drop support for Python 3.9, add support for Python 3.13. Minimum required Python version is now 3.10.
 * Restructure documentation and move to use `mkdocs` for a nicer user experience.
-* Added [GeoNuclearData](github.com/cristianst85/GeoNuclearData) dataset as `pm.data.GND()`.
+* Added [GeoNuclearData](https://github.com/cristianst85/GeoNuclearData) dataset as `pm.data.GND()`.
 * Added [European Energy Storage Inventory](https://ses.jrc.ec.europa.eu/storage-inventory-maps) dataset as `pm.data.EESI()`.
 * Added [GloHydroRES](https://zenodo.org/records/14526360) dataset as `pm.data.GHR()`.
 * Updated ENTSOE, BEYONDCOAL, JRC, IRENASTAT and the Global Energy Monitor datasets to the latest versions.

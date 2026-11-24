@@ -20,7 +20,6 @@ import numpy as np
 import pandas as pd
 import pycountry as pyc
 import requests
-import six
 from numpy import atleast_1d
 from packaging.version import parse
 from tqdm import tqdm
@@ -230,7 +229,7 @@ def read_csv_if_string(df):
     """
     from . import data
 
-    if isinstance(df, six.string_types):
+    if isinstance(df, str):
         df = getattr(data, df)()
     return df
 
@@ -246,9 +245,10 @@ def to_categorical_columns(df):
         "Country": get_config()["target_countries"],
         "Set": get_config()["target_sets"],
     }
-    return df.assign(**{c: df[c].astype("category") for c in cols}).assign(
-        **{c: lambda df: df[c].cat.set_categories(v) for c, v in cats.items()}
-    )
+    df = df.assign(**{c: df[c].astype("category") for c in cols})
+    for c, v in cats.items():
+        df[c] = df[c].cat.set_categories(v)
+    return df
 
 
 def set_column_name(df, name):
