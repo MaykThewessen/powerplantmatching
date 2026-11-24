@@ -18,5 +18,7 @@ if not config["entsoe_token"] and "ENTSOE" in sources:
 def test_aggregate(source):
     df = getattr(data, source)().sort_values("Name").head(200)
     aggregated = df.powerplant.aggregate_units()
+    assert aggregated.columns.to_list() == config["target_columns"]
+    assert aggregated.Capacity.sum() == pytest.approx(df.Capacity.sum())
     if not config[source].get("aggregated_units", False):
         assert len(aggregated) < len(df)

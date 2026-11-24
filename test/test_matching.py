@@ -73,41 +73,30 @@ def test_eic_matching_basic(df_entsoe, df_opsd):
     ]
 
 
-def test_eic_matching_no_eic_column():
-    """Gracefully handles datasets without EIC column."""
-    df0 = pd.DataFrame({"Name": ["Plant A"], "Capacity": [100]})
-    df1 = pd.DataFrame({"Name": ["Plant B"], "Capacity": [200], "EIC": [{"CODE1"}]})
+@pytest.mark.parametrize(
+    "codes0, codes1, expected",
+    [
+        pytest.param(None, [{"CODE1"}], [], id="no-eic-column"),
+        pytest.param([set()], [set()], [], id="empty-sets"),
+        pytest.param([None], [None], [], id="nan-only"),
+        pytest.param(
+            [{np.nan}, {"CODE1"}],
+            [{np.nan}, {"CODE1"}],
+            [{"L": 1, "R": 1}],
+            id="nan-inside-sets",
+        ),
+    ],
+)
+def test_eic_matching_ignores_missing_codes(
+    codes0: list | None, codes1: list, expected: list[dict[str, int]]
+) -> None:
+    """Missing columns, empty sets and NaN codes never produce a match."""
+    df0 = pd.DataFrame({"Name": ["A", "B"][: len(codes1)]})
+    if codes0 is not None:
+        df0["EIC"] = codes0
+    df1 = pd.DataFrame({"Name": ["X", "Y"][: len(codes1)], "EIC": codes1})
 
-    matches = _match_by_eic(df0, df1, ["A", "B"])
-    assert matches.empty
-
-
-def test_eic_matching_empty_sets():
-    """No matches when all EIC sets are empty."""
-    df0 = pd.DataFrame({"Name": ["A"], "EIC": [set()]})
-    df1 = pd.DataFrame({"Name": ["B"], "EIC": [set()]})
-
-    matches = _match_by_eic(df0, df1, ["X", "Y"])
-    assert matches.empty
-
-
-def test_eic_matching_nan_values():
-    """Float nan inside EIC sets does not produce false matches."""
-    df0 = pd.DataFrame({"Name": ["A", "B"], "EIC": [{np.nan}, {"CODE1"}]})
-    df1 = pd.DataFrame({"Name": ["X", "Y"], "EIC": [{np.nan}, {"CODE1"}]})
-
-    matches = _match_by_eic(df0, df1, ["L", "R"])
-    # Only CODE1 should match, not nan
-    assert matches.to_dict("records") == [{"L": 1, "R": 1}]
-
-
-def test_eic_matching_nan_only():
-    """All-NaN EIC column produces no matches."""
-    df0 = pd.DataFrame({"Name": ["A"], "EIC": [None]})
-    df1 = pd.DataFrame({"Name": ["B"], "EIC": [None]})
-
-    matches = _match_by_eic(df0, df1, ["X", "Y"])
-    assert matches.empty
+    assert _match_by_eic(df0, df1, ["L", "R"]).to_dict("records") == expected
 
 
 def test_eic_matching_one_to_one():

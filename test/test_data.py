@@ -82,10 +82,15 @@ def test_url_retrieval(tmp_path, monkeypatch):
 
 
 def test_reduced_retrieval():
-    config = pm.get_config()
-    config["matching_sources"] = ["GEO", "GPD"]
-    config["fully_included_sources"] = []
-    pm.powerplants(reduced=False, config=config)
+    # overrides give the config its own output folder, so the default
+    # matched_data.csv stays untouched
+    config = pm.get_config(matching_sources=["GEO", "GPD"], fully_included_sources=[])
+    df = pm.powerplants(reduced=False, config=config)
+    assert isinstance(df.columns, pd.MultiIndex)
+    assert set(df.columns.get_level_values(1)) == {"GEO", "GPD"}
+    # every kept match has coordinates and links both sources
+    assert len(df) and df.lat.notna().any(axis=1).all()
+    assert df.Name.notna().all(axis=1).all()
 
 
 PLANT = {"Name": ["A"], "Fueltype": ["Hydro"], "EIC": ["{}"], "projectID": ["{}"]}
