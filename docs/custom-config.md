@@ -36,3 +36,10 @@ The `matching` block tunes the record linkage in `powerplantmatching.linkage.mat
 | `geo_max_distance_m` | 5000.0 | Distance in metres at which the geo similarity falls to zero |
 
 Field names are `Name`, `Fueltype`, `Technology`, `Country`, `Capacity` and `geo` (the `lat`/`lon` pair).
+
+## Source settings
+
+| Key | Default | Meaning |
+|---|---|---|
+| `GCPT.mothballed_retirement_year`, `GGPT.mothballed_retirement_year` | 2024 | Retirement year assumed for mothballed coal, gas and oil units without a retirement date |
+| `JRC_PPDB_OPEN.member` | `JRC_OPEN_UNITS.csv` | Units table inside the JRC-PPDB-OPEN zip archive |

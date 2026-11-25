@@ -711,7 +711,7 @@ def JRC_PPDB_OPEN(
     config = get_config() if config is None else config
     filename = get_raw_file("JRC_PPDB_OPEN", update=update, config=config)
     with ZipFile(filename) as archive:
-        with archive.open("JRC_OPEN_UNITS.csv") as handle:
+        with archive.open(config["JRC_PPDB_OPEN"]["member"]) as handle:
             units = pd.read_csv(handle)
     if raw:
         return units

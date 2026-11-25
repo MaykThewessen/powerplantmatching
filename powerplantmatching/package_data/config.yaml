@@ -133,6 +133,8 @@ JRC_PPDB_OPEN:
   aggregated_units: true
   version: "1.00"
   fn: JRC-PPDB-OPEN.ver1.0.zip
+  # units table inside the zip archive
+  member: JRC_OPEN_UNITS.csv
   url: https://zenodo.org/records/3574566/files/JRC-PPDB-OPEN.ver1.0.zip
   # Historical reference, not included as a plant source. Set ENTSOE.coordinate_source: JRC_PPDB_OPEN to fill missing ENTSOE coordinates.
 GEO:

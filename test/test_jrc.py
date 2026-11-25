@@ -62,6 +62,7 @@ def config(
         "reliability_score": 5,
         "aggregated_units": True,
         "version": "1.00",
+        "member": "JRC_OPEN_UNITS.csv",
     }
     return result
 
