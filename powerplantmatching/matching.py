@@ -106,7 +106,9 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
     powerplant in different two datasets. The match is in one-to-one
     mode, that is every entry of the initial databases has maximally
     one link in order to obtain unique entries in the resulting
-    dataframe. EIC links score 1, above every fuzzy belief.
+    dataframe. EIC links score 1, above every fuzzy belief. The column
+    ``located`` marks links whose rows both have coordinates (EIC links
+    count as located).
 
     Parameters
     ----------
@@ -124,7 +126,7 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
     dfs = list(map(read_csv_if_string, dfs))
 
     # Resolve isolated exact-EIC pairs before fuzzy matching.
-    eic_matches = _match_by_eic(dfs[0], dfs[1], labels).assign(scores=1.0)
+    eic_matches = _match_by_eic(dfs[0], dfs[1], labels).assign(scores=1.0, located=True)
 
     # Remove EIC-matched rows from the fuzzy input
     remaining = [df.drop(index=eic_matches[label]) for df, label in zip(dfs, labels)]
@@ -161,6 +163,11 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
         fuzzy_matches = select_one_to_one(
             links, config["matching"]["certain_link_score"]
         )
+    has_xy = [df.lat.notna() & df.lon.notna() for df in dfs]
+    fuzzy_matches = fuzzy_matches.assign(
+        located=has_xy[0].reindex(fuzzy_matches[labels[0]]).to_numpy(dtype=bool)
+        & has_xy[1].reindex(fuzzy_matches[labels[1]]).to_numpy(dtype=bool)
+    )
 
     # Combine disjoint exact and fuzzy pairs.
     matches = pd.concat([eic_matches, fuzzy_matches], ignore_index=True)
@@ -173,22 +180,25 @@ def cross_matches(sets_of_pairs, labels=None):
 
     Rows of two datasets can share a plant without a direct link, through a
     row of a third dataset. Links join plants in descending score order (EIC
-    links first). A link that would give a plant two rows of one dataset is
-    skipped, so every linked row ends in exactly one plant.
+    links first), links between rows that both have coordinates before links
+    where a row has none. A link that would give a plant two rows of one
+    dataset is skipped, so every linked row ends in exactly one plant.
 
     Parameters
     ----------
     sets_of_pairs : list
-        list of pd.Dataframe's with the index pairs of two datasets and their
-        ``scores``, as returned by compare_two_datasets()
+        list of pd.Dataframe's with the index pairs of two datasets, their
+        ``scores`` and optionally ``located``, as returned by
+        compare_two_datasets()
     labels : list of strings
         list of names of the databases, used for specifying the order
         of the output
 
     """
     pairs = [m for m in sets_of_pairs if not m.empty]
+    extra = ["scores", "located"]
     if labels is None:
-        labels = sorted({c for m in pairs for c in m.columns if c != "scores"})
+        labels = sorted({c for m in pairs for c in m.columns if c not in extra})
     if not pairs:
         logger.warning("No matches found")
         return pd.DataFrame(columns=labels)
@@ -200,13 +210,16 @@ def cross_matches(sets_of_pairs, labels=None):
                     "u": [(a, i) for i in m[a]],
                     "v": [(b, j) for j in m[b]],
                     "scores": m.scores.astype(float).to_numpy(),
+                    "located": (
+                        m["located"].to_numpy(dtype=bool) if "located" in m else True
+                    ),
                 }
             )
             for m in pairs
-            for a, b in [m.columns.drop("scores")]
+            for a, b in [m.columns.drop(extra, errors="ignore")]
         ],
         ignore_index=True,
-    ).sort_values("scores", ascending=False, kind="stable")
+    ).sort_values(["located", "scores"], ascending=False, kind="stable")
 
     parent: dict = {}
     plants: dict = {}  # root row -> {dataset: index}

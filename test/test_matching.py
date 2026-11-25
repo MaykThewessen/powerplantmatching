@@ -259,6 +259,28 @@ def test_cross_matches_keeps_every_linked_row_once() -> None:
     }
 
 
+def test_cross_matches_prefers_located_links_in_a_conflict() -> None:
+    """GPD lists Maxima twice ('Flevo' 999 MW, 'Maxima' 880 MW). The exact
+    name ties GPD 'Flevo' to the coordinate-less ENTSOE 'Flevo' at 0.998; the
+    located GEM-OPSD link (0.95) must still join GEM Maxima to the plant."""
+    opsd_entsoe = pd.DataFrame(
+        {"OPSD": [1], "ENTSOE": [2], "scores": [1.0], "located": [True]}
+    )
+    gem_gpd = pd.DataFrame(
+        {"GEM": [3], "GPD": [4], "scores": [0.9997], "located": [True]}
+    )
+    gpd_entsoe = pd.DataFrame(
+        {"GPD": [5], "ENTSOE": [2], "scores": [0.998], "located": [False]}
+    )
+    gem_opsd = pd.DataFrame(
+        {"GEM": [3], "OPSD": [1], "scores": [0.95], "located": [True]}
+    )
+
+    out = cross_matches([opsd_entsoe, gem_gpd, gpd_entsoe, gem_opsd])
+
+    assert out.to_dict("records") == [{"ENTSOE": 2, "GEM": 3, "GPD": 4, "OPSD": 1}]
+
+
 def test_eic_pairs_are_removed_before_python_fuzzy_matching() -> None:
     base = {
         "Fueltype": "Natural Gas",
