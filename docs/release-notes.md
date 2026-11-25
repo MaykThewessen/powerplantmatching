@@ -19,6 +19,20 @@ SPDX-License-Identifier: MIT
 
 * **Breaking change:** The option `matched_data_url` in the config must now be an http(s) URL; local paths no longer work.
 
+* **Breaking change:** Remove the ignored arguments `use_saved_matches`, `use_saved_aggregation` and `save_aggregation` of `link_multiple_datasets()`, `compare_two_datasets()` and `aggregate_units()`. `aggregate_units()` no longer accepts arbitrary keyword arguments. Remove the alias `pm.data.GEM_GGPT()`; use `pm.data.GGPT()`. powerplantmatching no longer creates the unused `matches/` and `aggregations/` output folders and no longer warns about pre-v0.5 configuration files.
+
+* **Feature:** Record-linkage thresholds, `[low, high]` field bounds and the geo cutoff are configurable in the new `matching` block of the config. `linkage.match()` takes a `config` argument. Defaults reproduce the former constants, so scores do not change. A custom config replaces the whole `matching` block.
+
+* **Feature:** New config keys `GCPT.mothballed_retirement_year` and `GGPT.mothballed_retirement_year` (default 2024) and `JRC_PPDB_OPEN.member` (default `JRC_OPEN_UNITS.csv`) replace hard-coded values.
+
+* Run one rapidfuzz worker per process when `parallel_processes` makes the dataset comparisons run in parallel processes, and pass the caller's config to these processes.
+
+* Speed up matching and loading without changing results: right-side linkage features are built once per `match()` call, one-to-one selection runs once per dataset pair, unit aggregation groups by country in one pass, MASTR heat units get their dominant fuel in one groupby, and loaders convert columns with vectorised `pd.to_numeric`.
+
+* Bugfix: `pm.data.GBPT()` re-raises read errors instead of logging them and failing with an unbound variable. `pm.data.ENTSOE()` falls back to the archive only on API and network errors, not on code errors. `pm.data.MASTR()` takes the maximum `ElektrischeKwkLeistung` of a CHP group and logs conflicting groups instead of raising. `pm.data.IRENASTAT()` returns a stable column and row order.
+
+* Loaders log the number of rows dropped by capacity, identifier and status filters at debug level.
+
 * **Feature:** `pm.powerplants(from_url=...)` now also accepts a release tag starting with `v` (e.g. `"v0.9.0"`) or an http(s) URL of a CSV file.
 
 * Avoid country conversion warnings for IRENASTAT regional aggregates (`Eurasia` and `Oceania`) while preserving the original dataset. ([PR #336](https://github.com/PyPSA/powerplantmatching/pull/336))
