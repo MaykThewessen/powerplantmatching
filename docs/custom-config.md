@@ -43,3 +43,9 @@ Field names are `Name`, `Fueltype`, `Technology`, `Country`, `Capacity` and `geo
 |---|---|---|
 | `GCPT.mothballed_retirement_year`, `GGPT.mothballed_retirement_year` | 2024 | Retirement year assumed for mothballed coal, gas and oil units without a retirement date |
 | `JRC_PPDB_OPEN.member` | `JRC_OPEN_UNITS.csv` | Units table inside the JRC-PPDB-OPEN zip archive |
+
+## Parsing patterns
+
+| Key | Meaning |
+|---|---|
+| `target_technologies` | Patterns that set `Technology` from `Name`, `Fueltype` and `Technology`. Later keys overwrite earlier ones. A fuel name alone sets no technology. A gas turbine or turbojet (`TJ`) is `OCGT`; `combined cycle` comes later and wins for a plant described by both |

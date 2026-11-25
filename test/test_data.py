@@ -208,6 +208,60 @@ def test_gcpt_keeps_chp_and_efficiency(tmp_path, monkeypatch):
     assert df.Efficiency.tolist() == pytest.approx([0.4])
 
 
+def test_ggpt_reads_gas_turbines_and_engines(tmp_path, monkeypatch):
+    """GOGPT 'gas turbine' is open cycle (Akzo Salinco), not a steam turbine."""
+    units = pd.DataFrame(
+        {
+            "Plant name": ["Akzo Salinco", "Schiphol"],
+            "Capacity (MW)": [100.0, 107.0],
+            "Latitude": [51.70, 52.30],
+            "Longitude": [4.85, 4.76],
+            "Start year": [1993, 1990],
+            "Retired year": [None, None],
+            "Planned retire": [None, None],
+            "CHP": ["yes", "no"],
+            "Fuel": ["fossil gas: natural gas", "fossil liquids: diesel"],
+            "Fuel classification?": ["Gas only", "Oil only"],
+            "GEM unit ID": ["G1", "G2"],
+            "Country/Area": ["Netherlands", "Netherlands"],
+            "Turbine/Engine Technology": ["gas turbine", "internal combustion"],
+            "Status": ["operating", "operating"],
+        }
+    )
+    path = tmp_path / "ggpt.xlsx"
+    with pd.ExcelWriter(path) as writer:
+        units.to_excel(writer, sheet_name="Gas & Oil Units", index=False)
+        units.iloc[:0].to_excel(writer, sheet_name="sub-threshold units", index=False)
+    monkeypatch.setattr(data, "get_raw_file", lambda *args, **kwargs: path)
+
+    df = data.GGPT(config=config).set_index("projectID")
+
+    assert df.Technology.to_dict() == {"G1": "OCGT", "G2": "Combustion Engine"}
+
+
+def test_osm_generic_combustion_names_no_technology(tmp_path, monkeypatch):
+    """osm-powerplants tags the AVR Duiven incinerator 'Combustion Engine'."""
+    plants = pd.DataFrame(
+        {
+            "projectID": ["OSM_plant:way/1"],
+            "Country": ["Netherlands"],
+            "lat": [51.95],
+            "lon": [6.02],
+            "Fueltype": ["Waste"],
+            "Technology": ["Combustion Engine"],
+            "Capacity": [31.4],
+            "Name": ["AVR Duiven"],
+            "Set": ["PP"],
+            "DateIn": [1975],
+        }
+    )
+    path = tmp_path / "osm.csv"
+    plants.to_csv(path, index=False)
+    monkeypatch.setattr(data, "get_raw_file", lambda *args, **kwargs: path)
+
+    assert data.OSM(config=config).Technology.isna().all()
+
+
 def test_gem_keeps_source_name(monkeypatch):
     for tracker in ("GBPT", "GGPT", "GCPT", "GGTPT", "GNPT", "GSPT", "GWPT", "GHPT"):
         frame = pd.DataFrame({"Capacity": [1.0]})

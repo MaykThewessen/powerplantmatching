@@ -9,6 +9,7 @@ import pytest
 from powerplantmatching.cleaning import (
     aggregate_units,
     clean_name,
+    clean_technology,
     gather_and_replace,
     gather_specifications,
 )
@@ -76,10 +77,47 @@ def test_gather_specifications(data):
     assert res.Fueltype[1] == "Hydro"
     assert res.Fueltype[2] == "Natural Gas"
     assert res.Fueltype[3] == "Nuclear"
-    assert res.Technology[0] == "CCGT"
     assert res.Technology[2] == "OCGT"
     assert np.isnan(res.Technology[4])
     assert res.Set[4] == "CHP"
+
+
+@pytest.mark.parametrize(
+    "name, fueltype, technology, expected",
+    [
+        pytest.param("Zelzate Tj", "Oil", None, "OCGT", id="zelzate-turbojet"),
+        pytest.param(
+            "Angleur Tg", "Natural Gas", "Gas turbine", "OCGT", id="angleur-gas-turbine"
+        ),
+        pytest.param(
+            "Centrale Roca", "Natural Gas", "Combined cycle", "CCGT", id="roca-ccgt"
+        ),
+        pytest.param(
+            "Hemweg Ccgt Chp",
+            "Natural Gas",
+            "Steam Turbine",
+            "CCGT",
+            id="hemweg-9-ccgt",
+        ),
+        pytest.param("Velsen", "Natural Gas", None, None, id="velsen-fuel-only"),
+    ],
+)
+def test_gather_specifications_technology(name, fueltype, technology, expected):
+    df = pd.DataFrame(
+        {
+            "Name": [name],
+            "Fueltype": [fueltype],
+            "Technology": [technology],
+            "Set": [""],
+        }
+    )
+    res = gather_specifications(df)
+    assert res.Technology[0] == expected if expected else pd.isna(res.Technology[0])
+
+
+def test_clean_technology_keeps_combustion_engines():
+    df = pd.DataFrame({"Technology": ["Combustion Engine", "Combined cycle"]})
+    assert clean_technology(df).Technology.tolist() == ["Combustion Engine", "CCGT"]
 
 
 def test_clean_name(data):

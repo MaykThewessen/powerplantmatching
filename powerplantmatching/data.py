@@ -1010,6 +1010,14 @@ def OSM(raw=False, update=False, config=None):
 
     return (
         df.pipe(convert_to_short_name)
+        # osm-powerplants writes "Combustion Engine" for every plant:method=
+        # combustion, gas turbines and waste incinerators included, so it names
+        # no technology.
+        .assign(
+            Technology=lambda df: df.Technology.where(
+                df.Technology != "Combustion Engine"
+            )
+        )
         .pipe(
             gather_specifications,
             parse_columns=["Name", "Fueltype", "Technology", "Set"],
@@ -2229,8 +2237,8 @@ def GGPT(raw=False, update=False, config=None):
             return "Natural Gas"
 
     technology_dict = {
-        "gas turbine": "Steam Turbine",
-        "internal combustion": "Steam Turbine",
+        "gas turbine": "OCGT",
+        "internal combustion": "Combustion Engine",
         "combined cycle": "CCGT",
         "ICCC": "CCGT",
         "ISCC": "CCGT",

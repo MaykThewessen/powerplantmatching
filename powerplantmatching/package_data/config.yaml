@@ -539,20 +539,25 @@ target_technologies:
   # A list will be converted to a regex expression matching all words (case-insensitive)
   # given by the list. An empty string results in a regex expression containing only the key.
   # Parsed of representatives at the top may be overwritten by representatives further below.
-  CCGT:
-   - ccgt
-   - gas
-   - natural gas
-   - gasturbinen mit abhitzekessel
-  OCGT:
-   - ocgt
-   - gasturbinen ohne abhitzekessel
+  # A fuel name such as "gas" names no turbine type and leaves Technology empty.
+  # A gas turbine or turbojet ("TJ") without heat recovery is OCGT; "combined
+  # cycle" comes after it and wins for a plant described by both.
   Steam Turbine:
    - steam
-   - turbine
    - kondensationsmaschine
    - gegendruckmaschine
    - dampfmotor
+  OCGT:
+   - ocgt
+   - gas turbine
+   - open cycle
+   - turbojet
+   - tj
+   - gasturbinen ohne abhitzekessel
+  CCGT:
+   - ccgt
+   - combined cycle
+   - gasturbinen mit abhitzekessel
   Combustion Engine:
    - combustion engine
    - verbrennungsmotor
