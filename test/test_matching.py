@@ -99,6 +99,24 @@ def test_eic_matching_ignores_missing_codes(
     assert _match_by_eic(df0, df1, ["L", "R"]).to_dict("records") == expected
 
 
+def test_eic_matching_skips_other_fuel_groups() -> None:
+    """Hemweg: OPSD tags the coal unit and the gas units with one plant EIC."""
+    opsd = pd.DataFrame(
+        {
+            "Fueltype": ["Hard Coal", "Natural Gas"],
+            "EIC": [["49W000000000045Y"], ["49W000000000045Y"]],
+        },
+        index=[107, 106],
+    )
+    entsoe = pd.DataFrame(
+        {"Fueltype": ["Natural Gas"], "EIC": [["49W000000000045Y"]]}, index=[22]
+    )
+
+    matches = _match_by_eic(opsd, entsoe, ["OPSD", "ENTSOE"])
+
+    assert matches.to_dict("records") == [{"OPSD": 106, "ENTSOE": 22}]
+
+
 def test_eic_matching_one_to_one():
     """A shared scheme identifier cannot select a station arbitrarily."""
     # Plant A has {C1, C2}; Plant X has {C1}, Plant Y has {C2}

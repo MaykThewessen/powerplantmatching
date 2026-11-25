@@ -15,7 +15,7 @@ import pandas as pd
 
 from .cleaning import clean_technology
 from .core import get_config, get_obj_if_Acc
-from .linkage import match, select_one_to_one
+from .linkage import fuel_groups, match, select_one_to_one
 from .utils import (
     collect_unique_strings,
     get_name,
@@ -28,13 +28,19 @@ logger = logging.getLogger(__name__)
 
 
 def _match_by_eic(
-    df0: pd.DataFrame, df1: pd.DataFrame, labels: Sequence[str]
+    df0: pd.DataFrame,
+    df1: pd.DataFrame,
+    labels: Sequence[str],
+    config: dict | None = None,
 ) -> pd.DataFrame:
     """
     Deterministic matching of two datasets by EIC (Energy Identification Code).
 
-    Accept only isolated one-to-one links in the shared-code graph. Scheme
-    identifiers shared by several stations remain available for fuzzy matching.
+    Accept only isolated one-to-one links in the shared-code graph, after
+    dropping links between incompatible fuel groups (``matching.fuel_groups``):
+    a plant-level code on the coal and the gas units of one site then still
+    links each unit to its own counterpart. Scheme identifiers shared by
+    several stations remain available for fuzzy matching.
 
     Parameters
     ----------
@@ -67,6 +73,11 @@ def _match_by_eic(
 
     links = pd.merge(codes(df0, labels[0]), codes(df1, labels[1]), on="EIC")
     links = links[list(labels)].drop_duplicates()
+    if "Fueltype" in df0.columns and "Fueltype" in df1.columns:
+        groups = (get_config() if config is None else config)["matching"]["fuel_groups"]
+        left = fuel_groups(df0.Fueltype.reindex(links[labels[0]]), groups)
+        right = fuel_groups(df1.Fueltype.reindex(links[labels[1]]), groups)
+        links = links[(left == right) | (left == "") | (right == "")]
     if links.empty:
         return empty
 

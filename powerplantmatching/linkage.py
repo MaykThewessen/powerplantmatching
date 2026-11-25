@@ -193,6 +193,21 @@ def _fields(
     return fields
 
 
+def fuel_groups(fueltype: pd.Series, groups: Sequence[Sequence[str]]) -> np.ndarray:
+    """Fuel group label per row: the group's first fuel, else the fuel itself.
+
+    A missing fuel type gives an empty label, which is compatible with all.
+    """
+    first = {fuel: group[0] for group in groups for fuel in group}
+    return fueltype.map(lambda f: first.get(f, f)).fillna("").to_numpy(dtype=str)
+
+
+def compatible_fuels(left: np.ndarray, right: np.ndarray) -> np.ndarray:
+    """Pairwise matrix: True unless both labels are present and differ."""
+    a, b = left[:, None], right[None, :]
+    return (a == b) | (a == "") | (b == "")
+
+
 def _accepted_pairs(
     left: pd.DataFrame,
     right: pd.DataFrame,
@@ -200,12 +215,15 @@ def _accepted_pairs(
     threshold: float,
     threads: int,
     upper_triangle: bool,
+    groups: Sequence[Sequence[str]],
 ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
     """Fellegi-Sunter belief update per row block, kept below ``BLOCK_CELLS`` cells.
 
     Right-side features are built once; left-side features per row block.
+    Pairs of incompatible fuel groups are never accepted.
     """
     right_features = [spec.features(right, spec.column) for spec in fields]
+    right_groups = fuel_groups(right.Fueltype, groups)
     rows_per_block = max(1, BLOCK_CELLS // max(len(right), 1))
     column_index = np.arange(len(right))
     blocks = []
@@ -218,7 +236,8 @@ def _accepted_pairs(
             )
             p = np.where(present, spec.low + sim * (spec.high - spec.low), 0.5)
             prob = (prob * p) / (prob * p + (1 - prob) * (1 - p))
-        keep = prob >= threshold
+        compatible = compatible_fuels(fuel_groups(block.Fueltype, groups), right_groups)
+        keep = (prob >= threshold) & compatible
         if upper_triangle:
             keep &= column_index[None, :] > (start + np.arange(len(block)))[:, None]
         li, ri = np.nonzero(keep)
@@ -278,8 +297,11 @@ def _deduplicate(
     fields: Sequence[FieldSpec],
     threshold: float,
     threads: int,
+    groups: Sequence[Sequence[str]],
 ) -> pd.DataFrame:
-    blocks = _accepted_pairs(df, df, fields, threshold, threads, upper_triangle=True)
+    blocks = _accepted_pairs(
+        df, df, fields, threshold, threads, upper_triangle=True, groups=groups
+    )
     idx = df.index.to_numpy()
     a = idx[_stack([li for li, _, _ in blocks], int)]
     b = idx[_stack([ri for _, ri, _ in blocks], int)]
@@ -302,7 +324,8 @@ def match(
     A single frame is deduplicated (returns reciprocal index pairs as
     ``cliques()`` requires); a list of two frames is linked and additionally
     carries a ``scores`` column. ``singlematch=True`` selects a maximum-weight
-    one-to-one assignment. ``threshold`` overrides the acceptance probability
+    one-to-one assignment. Rows of different ``fuel_groups`` never link.
+    ``threshold`` overrides the acceptance probability
     of ``config["matching"]`` (``dedup_threshold`` / ``linkage_threshold``);
     ``threads`` is the rapidfuzz worker count, ``-1`` meaning all cores.
     """
@@ -317,10 +340,11 @@ def match(
         raise ValueError("Matching threshold must be between zero and one")
     settings = (get_config() if config is None else config)["matching"]
     geo_max_distance_m = settings["geo_max_distance_m"]
+    groups = settings["fuel_groups"]
     if isinstance(datasets, pd.DataFrame):
         fields = _fields(settings["dedup_fields"], geo_max_distance_m)
         cut = settings["dedup_threshold"] if threshold is None else threshold
-        return _deduplicate(datasets, labels, fields, cut, threads)
+        return _deduplicate(datasets, labels, fields, cut, threads, groups)
 
     left, right = datasets
     fields = _fields(settings["linkage_fields"], geo_max_distance_m)
@@ -329,7 +353,9 @@ def match(
     blocks = (
         []
         if empty
-        else _accepted_pairs(left, right, fields, cut, threads, upper_triangle=False)
+        else _accepted_pairs(
+            left, right, fields, cut, threads, upper_triangle=False, groups=groups
+        )
     )
     res = pd.DataFrame(
         {

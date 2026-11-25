@@ -313,12 +313,7 @@ def test_scores_are_pinned_across_row_blocks(
 
     out = scores_of(left, right)
 
-    assert out.scores.to_list() == [
-        0.9959109530990096,
-        0.007981548759475326,
-        0.007209777621185729,
-        0.9996611995315136,
-    ]
+    assert out.scores.to_list() == [0.9959109530990096, 0.9996611995315136]
 
 
 def test_matching_settings_come_from_the_config(
@@ -374,3 +369,27 @@ def test_duplicate_index_cannot_collapse_fuzzy_matches() -> None:
     units = frame([record(), record(Name="Beta Plant")], index=[0, 0])
     with pytest.raises(ValueError, match="unique index"):
         lk.match([units, units], singlematch=True)
+
+
+@pytest.mark.parametrize(
+    "left_fuel, right_fuel, linked",
+    [
+        pytest.param("Natural Gas", "Wind", False, id="velsen-gas-vs-gpd-wind"),
+        pytest.param("Hard Coal", "Natural Gas", False, id="eemshaven-coal-vs-magnum"),
+        pytest.param("Hard Coal", "Solid Biomass", False, id="amer-coal-vs-biomass"),
+        pytest.param("Natural Gas", "Other", True, id="claus-gas-vs-other"),
+        pytest.param("Waste", "Solid Biomass", True, id="waste-vs-bioenergy"),
+        pytest.param("Hard Coal", "", True, id="missing-fuel-blocks-nothing"),
+    ],
+)
+def test_fuel_groups_decide_whether_rows_can_link(
+    left_fuel: str, right_fuel: str, linked: bool
+) -> None:
+    """Incompatible fuel groups are never scored; compatible ones are, and
+    the soft Fueltype field then weighs the disagreement."""
+    left = frame([record(Name="Velsen", Fueltype=left_fuel)])
+    right = frame([record(Name="Velsen", Fueltype=right_fuel)])
+    units = frame([*left.to_dict("records"), *right.to_dict("records")])
+
+    assert scores_of(left, right).empty != linked
+    assert lk.match(units, threshold=0.0).empty != linked

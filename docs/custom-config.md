@@ -34,6 +34,7 @@ The `matching` block tunes the record linkage in `powerplantmatching.linkage.mat
 | `dedup_threshold` | 0.96 | Acceptance probability for duplicate units within one source |
 | `dedup_fields` | Name, Fueltype, Technology, Country, Capacity, geo | `[low, high]` bounds per field when aggregating units |
 | `geo_max_distance_m` | 5000.0 | Distance in metres at which the geo similarity falls to zero |
+| `fuel_groups` | gas, oil and other; hard coal and lignite; biomass, biogas and waste | Fuel families. Rows of different groups never link, between sources (EIC links included) or within one. A fuel type outside every group is a group of its own |
 
 Field names are `Name`, `Fueltype`, `Technology`, `Country`, `Capacity` and `geo` (the `lat`/`lon` pair).
 
