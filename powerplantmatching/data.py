@@ -96,7 +96,7 @@ def BEYONDCOAL(raw=False, update=False, config=None):
     if raw:
         return df
 
-    status_list = config["BEYONDCOAL"].get("status", ["operational"])  # noqa
+    status_list = config["BEYONDCOAL"].get("status", ["operational"])
 
     RENAME_COLUMNS = {
         "Unit name": "Name",
@@ -129,7 +129,9 @@ def BEYONDCOAL(raw=False, update=False, config=None):
 
     df_final = (
         df.rename(columns=RENAME_COLUMNS)
-        .query("status in @status_list")
+        .pipe(
+            drop_logged, "BEYONDCOAL", "status", lambda df: df.status.isin(status_list)
+        )
         .assign(
             DateOut=date_out,
             projectID=lambda df: "BEYOND-" + df.projectID,
@@ -240,7 +242,9 @@ def OPSD(
         )
     )
     if statusDE is not None:
-        opsd_DE = opsd_DE.loc[opsd_DE.Status.isin(statusDE)]
+        opsd_DE = drop_logged(
+            opsd_DE, "OPSD", "DE status", lambda df: df.Status.isin(statusDE)
+        )
 
     opsd_DE = opsd_DE.reindex(columns=config["target_columns"])
 
@@ -255,7 +259,7 @@ def OPSD(
         )
         .pipe(gather_specifications, config=config)
         .pipe(clean_name)
-        .dropna(subset=["Capacity"])
+        .pipe(drop_logged, "OPSD", "no Capacity", lambda df: df.Capacity.notna())
         .powerplant.convert_alpha2_to_country()
         .pipe(set_column_name, "OPSD")
         .pipe(config_filter, config)
@@ -527,7 +531,7 @@ def IWPDCY(config=None):
             File="IWPDCY.csv",
             projectID=lambda df: "IWPDCY-" + df.index.astype(str),
         )
-        .dropna(subset=["Capacity"])
+        .pipe(drop_logged, "IWPDCY", "no Capacity", lambda df: df.Capacity.notna())
         .pipe(set_column_name, "IWPDCY")
         .pipe(config_filter, config)
         .pipe(gather_set_info)
@@ -715,7 +719,9 @@ def JRC_PPDB_OPEN(
     if raw:
         return units
 
-    units = units.dropna(subset=["eic_p"]).copy()
+    units = drop_logged(
+        units, "JRC_PPDB_OPEN", "no eic_p", lambda df: df.eic_p.notna()
+    ).copy()
     units = units.assign(
         Name=units.name_p,
         Fueltype=units.type_g,
@@ -1717,7 +1723,7 @@ def IRENASTAT(raw=False, update=False, config=None):
     countries = convert_to_short_name(df.loc[~is_aggregate].copy())
     df = pd.concat([countries, df.loc[is_aggregate]]).sort_index()
 
-    df.dropna(subset="Capacity", inplace=True)
+    df = drop_logged(df, "IRENASTAT", "no Capacity", lambda df: df.Capacity.notna())
 
     # Remove all rows where Technology is just a Total
     df = df[
@@ -2568,7 +2574,7 @@ def MASTR(
     if raw:
         return df
 
-    status_list = config["MASTR"].get("status", ["In Betrieb"])  # noqa: F841
+    status_list = config["MASTR"].get("status", ["In Betrieb"])
 
     PLZ_map = PLZ_to_LatLon_map()
     df.Postleitzahl = (
@@ -2599,7 +2605,7 @@ def MASTR(
 
     df_processed = (
         df.rename(columns=RENAME_COLUMNS)
-        .query("Status in @status_list")
+        .pipe(drop_logged, "MASTR", "status", lambda df: df.Status.isin(status_list))
         .assign(
             projectID=lambda df: "MASTR-" + df.projectID,
             Name=lambda df: df.Name.combine_first(df.NameWindpark).combine_first(
@@ -2767,7 +2773,7 @@ def EESI(
     if raw:
         return df
 
-    status_list = config["EESI"].get("status_name", ["Operational"])  # noqa: F841
+    status_list = config["EESI"].get("status_name", ["Operational"])
 
     RENAME_COLUMNS = {
         "title": "Name",
@@ -2783,7 +2789,7 @@ def EESI(
 
     df_processed = (
         df.rename(columns=RENAME_COLUMNS)
-        .query("Status in @status_list")
+        .pipe(drop_logged, "EESI", "status", lambda df: df.Status.isin(status_list))
         .assign(
             projectID=lambda df: "EESI-" + df.projectID.astype(str),
             StorageCapacity_MWh=lambda df: df.StorageCapacity_MWh.where(
@@ -2874,7 +2880,7 @@ def GND(
     if raw:
         return df
 
-    status_list = config["GND"].get("status", ["Operational"])  # noqa: F841
+    status_list = config["GND"].get("status", ["Operational"])
 
     RENAME_COLUMNS = {
         "Id": "projectID",
@@ -2886,7 +2892,7 @@ def GND(
 
     df_final = (
         df.rename(columns=RENAME_COLUMNS)
-        .query("Status in @status_list")
+        .pipe(drop_logged, "GND", "status", lambda df: df.Status.isin(status_list))
         .assign(
             projectID=lambda df: "GND-" + df.projectID.astype(str),
             Capacity=lambda df: df.Capacity.where(df.Capacity > 0),
