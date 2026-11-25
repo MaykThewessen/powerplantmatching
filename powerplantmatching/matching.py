@@ -391,6 +391,8 @@ def reduce_matched_dataframe(df, show_orig_names=False, config=None):
     sdf = (
         stacked.groupby(level=0)
         .agg(props_for_groups)
+        # "first" gives None for an all-missing object group; NaN matches the cache
+        .fillna(np.nan)
         .assign(Set=lambda df: df.Set.fillna("PP"))
         .assign(Fueltype=lambda df: df.Fueltype.fillna("Other"))
     )
