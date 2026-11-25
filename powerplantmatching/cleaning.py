@@ -443,6 +443,8 @@ def aggregate_units(
 
     Fuel types listed in ``clean_name.fueltypes_with_blocks`` are excluded
     from aggregation and remain singleton groups, regardless of their names.
+    Units retired before the current year, units that start after it and
+    operating units are summed separately.
 
     Parameters
     ----------
@@ -527,7 +529,13 @@ def aggregate_units(
         duplicates = match(candidates, threads=threads, config=config)
 
     df = cliques(df, duplicates)
-    df = df.groupby("grouped").agg(props_for_groups)
+    # Units of one plant that are retired, operating or not yet built form
+    # separate rows, so a retired unit never adds capacity to an operating one.
+    year = pd.Timestamp.now(tz="UTC").year
+    status = np.select(
+        [df.DateOut < year, df.DateIn > year], ["retired", "planned"], "operating"
+    )
+    df = df.groupby(["grouped", status]).agg(props_for_groups)
 
     no_downcast_ctx = (
         contextlib.nullcontext()

@@ -152,3 +152,27 @@ def test_aggregate_units(fueltype, with_blocks, n_plants):
     ).reindex(columns=config["target_columns"])
     res = aggregate_units(df, dataset_name="GCPT", config=config)
     assert len(res) == n_plants
+
+
+def test_aggregate_units_keeps_retired_units_apart():
+    """Maasvlakte: GEM lists MV1 and MV2 (retired 2017) with MPP3 (2016)."""
+    config = get_config()
+    df = pd.DataFrame(
+        {
+            "Name": "Maasvlakte Uniper",
+            "Fueltype": "Hard Coal",
+            "Country": "Netherlands",
+            "Capacity": [603.0, 603.0, 1100.0],
+            "DateIn": [1988.0, 1987.0, 2016.0],
+            "DateOut": [2017.0, 2017.0, np.nan],
+            "lat": 51.9587,
+            "lon": 4.0272,
+            "projectID": ["G100000106536", "G100000106537", "G100000106534"],
+        }
+    ).reindex(columns=config["target_columns"])
+
+    res = aggregate_units(df, dataset_name="GEM", config=config)
+
+    date_out = res.set_index("Capacity").DateOut
+    assert sorted(date_out.index) == [1100.0, 1206.0]
+    assert date_out[1206.0] == 2017.0 and pd.isna(date_out[1100.0])
