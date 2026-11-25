@@ -100,6 +100,11 @@ matching:
   # or above, so name and capacity alone cannot join far plants. EIC links are
   # not affected. Unrelated names score up to 0.63 (Velsen vs Enecogen).
   min_name_similarity_without_geo: 0.75
+  # One-to-one selection fixes links at or above this score first, best
+  # first, and assigns the rest for the maximum total score. Without it the
+  # assignment took Velsen-Enecogen (0.92) and Enecogen-Flevo (0.91) over
+  # Enecogen-Enecogen (0.9985).
+  certain_link_score: 0.99
   # Fuel families. Rows whose fuel types sit in different groups never link,
   # neither between sources (EIC links included) nor within one; a fuel type
   # outside every group is a group of its own (wind, solar, hydro, nuclear,

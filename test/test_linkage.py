@@ -418,6 +418,23 @@ def test_fuzzy_selection_maximizes_total_score() -> None:
     )
 
 
+def test_certain_link_is_fixed_before_the_total_score() -> None:
+    """Maximising the total took GEM Velsen-ENTSOE Enecogen (0.92) and GEM
+    Enecogen-ENTSOE Flevo (0.91) over GEM Enecogen-ENTSOE Enecogen (0.9985)."""
+    links = pd.DataFrame(
+        {
+            "GEM": ["Velsen", "Enecogen", "Enecogen"],
+            "ENTSOE": ["Enecogen", "Flevo", "Enecogen"],
+            "scores": [0.92, 0.91, 0.9985],
+        }
+    )
+    certain = get_config()["matching"]["certain_link_score"]
+
+    chosen = lk.select_one_to_one(links, certain)
+
+    assert set(zip(chosen.GEM, chosen.ENTSOE)) == {("Enecogen", "Enecogen")}
+
+
 @pytest.mark.parametrize(
     "left_fuel, right_fuel, linked",
     [

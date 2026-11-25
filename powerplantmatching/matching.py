@@ -158,7 +158,9 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
     if links.empty:
         fuzzy_matches = pd.DataFrame(columns=[*labels, "scores"])
     else:
-        fuzzy_matches = select_one_to_one(links)
+        fuzzy_matches = select_one_to_one(
+            links, config["matching"]["certain_link_score"]
+        )
 
     # Combine disjoint exact and fuzzy pairs.
     matches = pd.concat([eic_matches, fuzzy_matches], ignore_index=True)

@@ -259,12 +259,16 @@ def _stack(parts: list[np.ndarray], dtype: type) -> np.ndarray:
     return np.concatenate(parts) if parts else np.empty(0, dtype=dtype)
 
 
-def select_one_to_one(links: pd.DataFrame) -> pd.DataFrame:
-    """Maximize total accepted score with sparse assignment and unmatched rows.
+def select_one_to_one(
+    links: pd.DataFrame, certain_score: float | None = None
+) -> pd.DataFrame:
+    """One link per row: certain links first, then the maximum total score.
 
+    Links scoring ``certain_score`` or more are fixed first, best score first,
+    so the assignment cannot trade a near-certain link for two weaker ones.
+    The other links of rows still free get a maximum-total-score assignment.
     Sort source labels and identifiers before assignment so source reversal and
-    input row order cannot change tie resolution. Dummy columns allow every row
-    to remain unmatched without adding absent candidate edges.
+    input row order cannot change tie resolution.
     """
     if links.empty:
         return links.copy()
@@ -275,6 +279,34 @@ def select_one_to_one(links: pd.DataFrame) -> pd.DataFrame:
     scores = candidates.scores.to_numpy(dtype=float)
     if not (np.isfinite(scores) & (scores >= 0) & (scores <= 1)).all():
         raise ValueError("Matching scores must be finite and between zero and one")
+    fixed = candidates.iloc[:0]
+    if certain_score is not None:
+        certain = candidates[candidates.scores >= certain_score].sort_values(
+            "scores", ascending=False, kind="stable"
+        )
+        taken: list[set] = [set(), set()]
+        keep = []
+        for left_id, right_id in zip(certain[labels[0]], certain[labels[1]]):
+            free = left_id not in taken[0] and right_id not in taken[1]
+            keep.append(free)
+            if free:
+                taken[0].add(left_id)
+                taken[1].add(right_id)
+        fixed = certain[keep]
+        candidates = candidates[
+            ~candidates[labels[0]].isin(taken[0])
+            & ~candidates[labels[1]].isin(taken[1])
+        ]
+    return pd.concat([fixed, _max_total_score(candidates, labels)], ignore_index=True)[
+        links.columns
+    ]
+
+
+def _max_total_score(candidates: pd.DataFrame, labels: list[str]) -> pd.DataFrame:
+    """Sparse assignment; dummy columns let every row stay unmatched."""
+    if candidates.empty:
+        return candidates
+    scores = candidates.scores.to_numpy(dtype=float)
     rows, left_ids = pd.factorize(candidates[labels[0]], sort=True)
     cols, right_ids = pd.factorize(candidates[labels[1]], sort=True)
     unmatched = np.arange(len(left_ids))
@@ -298,7 +330,7 @@ def select_one_to_one(links: pd.DataFrame) -> pd.DataFrame:
             labels[1]: right_ids[chosen_cols[matched]],
         }
     )
-    return pairs.merge(candidates, on=labels, validate="one_to_one")[links.columns]
+    return pairs.merge(candidates, on=labels, validate="one_to_one")
 
 
 def _deduplicate(
@@ -341,8 +373,8 @@ def match(
 
     A single frame is deduplicated (returns reciprocal index pairs as
     ``cliques()`` requires); a list of two frames is linked and additionally
-    carries a ``scores`` column. ``singlematch=True`` selects a maximum-weight
-    one-to-one assignment. Rows of different ``fuel_groups`` never link.
+    carries a ``scores`` column. ``singlematch=True`` selects one link per row
+    (``select_one_to_one`` with ``certain_link_score``). Rows of different ``fuel_groups`` never link.
     ``threshold`` overrides the acceptance probability
     of ``config["matching"]`` (``dedup_threshold`` / ``linkage_threshold``);
     ``threads`` is the rapidfuzz worker count, ``-1`` meaning all cores.
@@ -391,5 +423,5 @@ def match(
         }
     )
     if singlematch:
-        res = select_one_to_one(res)
+        res = select_one_to_one(res, settings["certain_link_score"])
     return res.reset_index(drop=True)
