@@ -21,7 +21,12 @@ def test_powerplants_keeps_units_with_same_name(monkeypatch):
         }
     )
     monkeypatch.setattr(collection, "collect", lambda *args, **kwargs: turbines)
-    config = pm.get_config(fully_included_sources=[], variant="test-same-name")
+    # the stubbed collect returns a bare frame, which the validation checks cannot read
+    config = pm.get_config(
+        fully_included_sources=[],
+        variant="test-same-name",
+        validation={"enabled": False},
+    )
 
     df = pm.powerplants(config=config, update=True, fill_geopositions=False)
 
