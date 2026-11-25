@@ -208,6 +208,21 @@ def compatible_fuels(left: np.ndarray, right: np.ndarray) -> np.ndarray:
     return (a == b) | (a == "") | (b == "")
 
 
+def name_coverage(left: str, right: str) -> float:
+    """Best-token Jaro-Winkler total over the shorter token list.
+
+    1 when every token of the shorter name has an exact counterpart in the
+    other ('Eemshaven' in 'Magnum Eemshaven'); the lower of the two directional
+    totals, as in ``_name_matrix``.
+    """
+    a, b = (x.lower().split() if isinstance(x, str) else [] for x in (left, right))
+    if not a or not b:
+        return 0.0
+    tokens = process.cdist(a, b, scorer=JaroWinkler.similarity)
+    total = min(tokens.max(axis=1).sum(), tokens.max(axis=0).sum())
+    return float(total / min(len(a), len(b)))
+
+
 def _accepted_pairs(
     left: pd.DataFrame,
     right: pd.DataFrame,
@@ -222,35 +237,40 @@ def _accepted_pairs(
 
     Right-side features are built once; left-side features per row block.
     Pairs of incompatible fuel groups are never accepted, nor pairs where a
-    side has no coordinate unless their name similarity reaches
+    side has no coordinate unless their ``name_coverage`` reaches
     ``min_name_without_geo``.
     """
     right_features = [spec.features(right, spec.column) for spec in fields]
     right_groups = fuel_groups(right.Fueltype, groups)
+    right_located = right.lat.notna().to_numpy() & right.lon.notna().to_numpy()
     rows_per_block = max(1, BLOCK_CELLS // max(len(right), 1))
     column_index = np.arange(len(right))
     blocks = []
     for start in range(0, len(left), rows_per_block):
         block = left.iloc[start : start + rows_per_block]
         prob = np.full((len(block), len(right)), 0.5)
-        compared = {}
         for spec, features in zip(fields, right_features):
             sim, present = spec.compare(
                 spec.features(block, spec.column), features, threads
             )
-            compared[spec.column] = sim, present
             p = np.where(present, spec.low + sim * (spec.high - spec.low), 0.5)
             prob = (prob * p) / (prob * p + (1 - prob) * (1 - p))
         compatible = compatible_fuels(fuel_groups(block.Fueltype, groups), right_groups)
         keep = (prob >= threshold) & compatible
-        if {"Name", "geo"} <= compared.keys():
-            name_sim, name_present = compared["Name"]
-            keep &= compared["geo"][1] | (
-                name_present & (name_sim >= min_name_without_geo)
-            )
         if upper_triangle:
             keep &= column_index[None, :] > (start + np.arange(len(block)))[:, None]
         li, ri = np.nonzero(keep)
+        located = (block.lat.notna() & block.lon.notna()).to_numpy()[li]
+        located &= right_located[ri]
+        names = block.Name.to_numpy()[li], right.Name.to_numpy()[ri]
+        evidence = np.array(
+            [
+                xy or name_coverage(a, b) >= min_name_without_geo
+                for a, b, xy in zip(*names, located)
+            ],
+            dtype=bool,
+        )
+        li, ri = li[evidence], ri[evidence]
         blocks.append((li + start, ri, prob[li, ri]))
     return blocks
 
@@ -391,7 +411,7 @@ def match(
     settings = (get_config() if config is None else config)["matching"]
     geo_max_distance_m = settings["geo_max_distance_m"]
     groups = settings["fuel_groups"]
-    min_name = settings["min_name_similarity_without_geo"]
+    min_name = settings["min_name_coverage_without_geo"]
     if isinstance(datasets, pd.DataFrame):
         fields = _fields(settings["dedup_fields"], geo_max_distance_m)
         cut = settings["dedup_threshold"] if threshold is None else threshold

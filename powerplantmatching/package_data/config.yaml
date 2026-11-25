@@ -96,10 +96,12 @@ matching:
     geo: [0.05, 0.75]
   # distance in metres at which the geo similarity falls to zero
   geo_max_distance_m: 5000.0
-  # A pair where one side has no coordinate links only at this name similarity
-  # or above, so name and capacity alone cannot join far plants. EIC links are
-  # not affected. Unrelated names score up to 0.63 (Velsen vs Enecogen).
-  min_name_similarity_without_geo: 0.75
+  # A pair where one side has no coordinate links only when the tokens of the
+  # shorter name match the other name to at least this share
+  # (linkage.name_coverage), so fuel and capacity alone cannot join far plants.
+  # EIC links are not affected. Unrelated names reach 0.71 (Zelzate
+  # Knippegroen vs Beringen); 'Eemshaven' in 'Magnum Eemshaven' gives 1.
+  min_name_coverage_without_geo: 0.85
   # One-to-one selection fixes links at or above this score first, best
   # first, and assigns the rest for the maximum total score. Without it the
   # assignment took Velsen-Enecogen (0.92) and Enecogen-Flevo (0.91) over

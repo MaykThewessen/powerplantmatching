@@ -166,25 +166,29 @@ def test_missing_categorical_is_neutral_not_a_bonus(counterpart: object) -> None
 )
 def test_missing_numeric_fields_do_not_block_a_link(missing: dict[str, float]) -> None:
     out = lk.match(
-        [frame([record(**missing)]), frame([record(Name="Alpha Power Stn", **missing)])]
+        [frame([record(**missing)]), frame([record(Name="Alpha Power", **missing)])]
     )
 
     assert len(out) == 1
 
 
 @pytest.mark.parametrize(
-    "entsoe_name, linked",
+    "gem_name, entsoe_name, linked",
     [
-        pytest.param("Enecogen", True, id="enecogen-vs-entsoe-enecogen"),
-        pytest.param("Flevo", False, id="enecogen-vs-entsoe-flevo"),
+        pytest.param("Enecogen", "Enecogen", True, id="enecogen-vs-entsoe-enecogen"),
+        pytest.param("Enecogen", "Flevo", False, id="enecogen-vs-entsoe-flevo"),
+        pytest.param(
+            "Magnum Eemshaven", "Eemshaven", True, id="magnum-vs-entsoe-eemshaven"
+        ),
     ],
 )
 def test_link_without_coordinate_needs_a_strong_name(
-    entsoe_name: str, linked: bool
+    gem_name: str, entsoe_name: str, linked: bool
 ) -> None:
     """ENTSOE units have no coordinate; capacity and fuel alone linked the
-    Maxima unit 'Flevo' (907 MW) to the GEM Enecogen row (870 MW)."""
-    gem = frame([record(Name="Enecogen", Fueltype="Natural Gas", Capacity=870.0)])
+    Maxima unit 'Flevo' (907 MW) to the GEM Enecogen row (870 MW). A name that
+    lies inside the other (Magnum's ENTSOE unit 'Eemshaven') is evidence."""
+    gem = frame([record(Name=gem_name, Fueltype="Natural Gas", Capacity=870.0)])
     entsoe = frame(
         [
             record(
