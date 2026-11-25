@@ -359,7 +359,6 @@ def reduce_matched_dataframe(df, show_orig_names=False, config=None):
     props_for_groups = {col: "first" for col in cols}
     props_for_groups.update(
         {
-            "DateIn": "min",
             "DateRetrofit": "max",
             "DateOut": "max",
             "projectID": lambda x: dict(x.droplevel(0).dropna()),

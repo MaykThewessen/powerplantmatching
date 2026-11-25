@@ -169,6 +169,22 @@ def test_reduce_preserves_identifiers_across_sources(codes: object) -> None:
     assert result.EIC.iloc[0] == (["C1"] if isinstance(codes, str) else ["C1", "C2"])
 
 
+def test_reduce_takes_datein_from_the_most_reliable_source() -> None:
+    """OSM gives the Saint-Ghislain site 1959; GEM dates the CCGT 2001."""
+    columns = pd.MultiIndex.from_product(
+        [["Name", "Fueltype", "Technology", "Set", "DateIn"], ["GEM", "OSM"]]
+    )
+    row = ["Saint Ghislain"] * 2 + ["Natural Gas"] * 2 + ["CCGT"] * 2 + ["PP"] * 2
+    frame = pd.DataFrame([[*row, 2001.0, 1959.0]], columns=columns)
+    config = {
+        "target_columns": ["Name", "Fueltype", "Technology", "Set", "DateIn"],
+        "GEM": {"reliability_score": 7},
+        "OSM": {"reliability_score": 3},
+    }
+
+    assert reduce_matched_dataframe(frame, config=config).DateIn.tolist() == [2001.0]
+
+
 def test_eic_matching_lists_and_ambiguous_scheme() -> None:
     left = pd.DataFrame({"EIC": [["C1", "C2"], ["SCHEME"]]}, index=[10, 20])
     right = pd.DataFrame({"EIC": [["C1"], ["SCHEME"], ["SCHEME"]]}, index=[30, 40, 50])
