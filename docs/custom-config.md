@@ -60,4 +60,4 @@ Field names are `Name`, `Fueltype`, `Technology`, `Country`, `Capacity` and `geo
 | Key | Default | Meaning |
 |---|---|---|
 | `validation.enabled` | true | Run the checks |
-| `validation.duplicate_distance_km` | 1.0 | Rows without `DateOut`, of one fuel group and closer than this, are reported as possible duplicates |
+| `validation.duplicate_distance_km` | 1.0 | Rows without `DateOut`, of one fuel group, closer than this and sharing no source, are reported as possible duplicates |

@@ -20,10 +20,13 @@ EXAMPLES = 5  # largest findings named in each warning
 
 
 def close_operating_rows(df: pd.DataFrame, config: dict) -> pd.DataFrame:
-    """Pairs of rows without DateOut, of one fuel group, within the set distance.
+    """Pairs of rows without DateOut, of one fuel group, within the set distance,
+    that share no source.
 
-    Rows only from ``aggregate_only_matching_sources`` are unit-level by design
-    and left out.
+    Two rows that share a source are units that source lists apart (Knapsack
+    GT and steam turbine); rows from disjoint sources could be one plant that
+    failed to link. Rows only from ``aggregate_only_matching_sources`` are
+    unit-level by design and left out.
     """
     unit_level = set(config.get("aggregate_only_matching_sources", []))
     sources = df.projectID.map(lambda ids: set(ids) if isinstance(ids, dict) else set())
@@ -45,6 +48,8 @@ def close_operating_rows(df: pd.DataFrame, config: dict) -> pd.DataFrame:
     pairs = cKDTree(xyz).query_pairs(chord, output_type="ndarray").reshape(-1, 2)
     group = fuel_groups(rows.Fueltype, config["matching"]["fuel_groups"])
     pairs = pairs[group[pairs[:, 0]] == group[pairs[:, 1]]]
+    held = sources[rows.index].to_numpy()
+    pairs = pairs[[not held[i] & held[j] for i, j in pairs]].reshape(-1, 2)
     a, b = rows.iloc[pairs[:, 0]], rows.iloc[pairs[:, 1]]
     return pd.DataFrame(
         {

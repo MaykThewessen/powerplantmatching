@@ -13,7 +13,8 @@ from powerplantmatching.validation import validate
 
 def test_validation_reports_the_known_defects(caplog):
     """Onyx Maasvlakte in two rows, Amer coal and biomass in one matched row,
-    the ENTSOE Eemshaven coal unit on no row; Velsen 3 km from IJmuiden is fine."""
+    the ENTSOE Eemshaven coal unit on no row; Velsen 3 km from IJmuiden and the
+    two GEM units of Knapsack on one site are fine."""
     config = get_config()
     plants = pd.DataFrame(
         {
@@ -22,18 +23,22 @@ def test_validation_reports_the_known_defects(caplog):
                 "Onyx Centrale Rotterdam",
                 "Velsen",
                 "Ijmuiden",
+                "Knapsack Gt",
+                "Knapsack Dampfturbine",
             ],
-            "Fueltype": ["Hard Coal", "Hard Coal", "Natural Gas", "Natural Gas"],
+            "Fueltype": ["Hard Coal", "Hard Coal"] + ["Natural Gas"] * 4,
             "Country": "Netherlands",
-            "Capacity": [800.0, 736.0, 820.0, 144.0],
+            "Capacity": [800.0, 736.0, 820.0, 144.0, 270.0, 160.0],
             "DateOut": np.nan,
-            "lat": [51.94394, 51.94431, 52.4723, 52.4500],
-            "lon": [4.07173, 4.07166, 4.6329, 4.6000],
+            "lat": [51.94394, 51.94431, 52.4723, 52.4500, 50.8640, 50.8641],
+            "lon": [4.07173, 4.07166, 4.6329, 4.6000, 6.8430, 6.8431],
             "projectID": [
                 {"GEM": {"G100000106535"}},
                 {"OSM": {"OSM_plant:way/608602718"}},
                 {"GEM": {"G1"}, "ENTSOE": {"49W000000000046W"}},
                 {"GEM": {"G2"}},
+                {"GEM": {"G3"}, "OPSD": {"O3"}},
+                {"GEM": {"G4"}},
             ],
         }
     )
