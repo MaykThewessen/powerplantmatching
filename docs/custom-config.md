@@ -50,3 +50,12 @@ Field names are `Name`, `Fueltype`, `Technology`, `Country`, `Capacity` and `geo
 | Key | Meaning |
 |---|---|
 | `target_technologies` | Patterns that set `Technology` from `Name`, `Fueltype` and `Technology`. Later keys overwrite earlier ones. A fuel name alone sets no technology. A gas turbine or turbojet (`TJ`) is `OCGT`; `combined cycle` comes later and wins for a plant described by both |
+
+## Validation
+
+`powerplants(update=True)` checks its result and logs the findings as warnings: operating rows of one fuel group that lie close together (possible duplicates of one plant), matched rows whose sources span fuel groups, and ENTSOE units that end on no row, with MW per country.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `validation.enabled` | true | Run the checks |
+| `validation.duplicate_distance_km` | 1.0 | Rows without `DateOut`, of one fuel group and closer than this, are reported as possible duplicates |

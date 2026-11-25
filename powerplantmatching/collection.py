@@ -25,6 +25,7 @@ from .utils import (
     set_column_name,
     to_dict_if_string,
 )
+from .validation import validate
 
 logger = logging.getLogger(__name__)
 
@@ -298,6 +299,22 @@ def powerplants(
             matched = matched[matched.lat.notnull()]
 
     matched.reset_index(drop=True).to_csv(fn, index_label="id", encoding="utf-8")
+
+    if config["validation"]["enabled"] and matched.columns.nlevels == 1:
+        from . import data
+
+        queries = {
+            name: query
+            for source in config["matching_sources"]
+            for name, query in to_dict_if_string(source).items()
+        }
+        entsoe = pd.DataFrame(columns=["projectID", "Country", "Capacity"])
+        if "ENTSOE" in queries:
+            entsoe = data.ENTSOE(config=config)
+            entsoe = entsoe.query(queries["ENTSOE"]) if queries["ENTSOE"] else entsoe
+        # reads the matched sources cached by collect() above
+        sources = collect(matching_sources, config=config, reduced=False)
+        validate(matched, sources, entsoe, config)
 
     if extend_by_vres:
         matched = extend_by_VRE(

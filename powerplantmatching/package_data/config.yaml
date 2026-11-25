@@ -57,6 +57,14 @@ fully_included_sources:
 aggregate_only_matching_sources:
   - MASTR # the matching process of very small units is not efficient
 
+# plausibility checks that powerplants(update=True) runs on its result; the
+# findings are logged as warnings (see powerplantmatching.validation)
+validation:
+  enabled: true
+  # rows without DateOut, of one fuel group and closer than this are reported
+  # as possible duplicates of one plant
+  duplicate_distance_km: 1.0
+
 parallel_processes: false
 threads_extend_by_non_matched: 16
 matched_data_url: https://raw.githubusercontent.com/PyPSA/powerplantmatching/{tag}/powerplants.csv
