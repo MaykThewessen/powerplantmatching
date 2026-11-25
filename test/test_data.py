@@ -239,6 +239,40 @@ def test_ggpt_reads_gas_turbines_and_engines(tmp_path, monkeypatch):
     assert df.Technology.to_dict() == {"G1": "OCGT", "G2": "Combustion Engine"}
 
 
+def test_ggpt_operating_unit_has_no_past_retirement(tmp_path, monkeypatch):
+    """GOGPT gives the operating Maxima FL5 a planned retirement in 2023."""
+    year = pd.Timestamp.now(tz="UTC").year
+    units = pd.DataFrame(
+        {
+            "Plant name": ["Maxima", "Maxima", "Hemweg"],
+            "Capacity (MW)": [440.0, 440.0, 600.0],
+            "Latitude": [52.58, 52.58, 52.39],
+            "Longitude": [5.53, 5.53, 4.84],
+            "Start year": [2010, 2010, 1979],
+            "Retired year": [None, None, 2014],
+            "Planned retire": [2023, year + 4, None],
+            "CHP": ["no", "no", "no"],
+            "Fuel": ["fossil gas: natural gas"] * 3,
+            "Fuel classification?": ["Gas only"] * 3,
+            "GEM unit ID": ["FL5", "FL4", "HW7"],
+            "Country/Area": ["Netherlands"] * 3,
+            "Turbine/Engine Technology": ["combined cycle"] * 3,
+            "Status": ["operating", "operating", "retired"],
+        }
+    )
+    path = tmp_path / "ggpt.xlsx"
+    with pd.ExcelWriter(path) as writer:
+        units.to_excel(writer, sheet_name="Gas & Oil Units", index=False)
+        units.iloc[:0].to_excel(writer, sheet_name="sub-threshold units", index=False)
+    monkeypatch.setattr(data, "get_raw_file", lambda *args, **kwargs: path)
+    both = pm.get_config(GGPT={**config["GGPT"], "status": ["operating", "retired"]})
+
+    dates = data.GGPT(config=both).set_index("projectID").DateOut
+
+    assert pd.isna(dates["FL5"])
+    assert (dates["FL4"], dates["HW7"]) == (year + 4, 2014)
+
+
 def test_osm_generic_combustion_names_no_technology(tmp_path, monkeypatch):
     """osm-powerplants tags the AVR Duiven incinerator 'Combustion Engine'."""
     plants = pd.DataFrame(

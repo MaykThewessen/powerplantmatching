@@ -1798,11 +1798,19 @@ def _gem_tracker(df, name, rename_columns, config, adjust=None, **columns):
         for column in ["DateIn", "DateOut", "lat", "lon"]
     }
     assigned.update({column: func(df) for column, func in columns.items()})
+    year = pd.Timestamp.now(tz="UTC").year
     return (
         df.pipe(set_column_name, name)
         .pipe(convert_to_short_name)
         .pipe(drop_logged, name, "no Capacity", lambda df: df.Capacity.notna())
         .assign(**assigned)
+        # a planned retirement that has passed while the unit still operates
+        # is no retirement
+        .assign(
+            DateOut=lambda df: df.DateOut.mask(
+                df.Status.eq("operating") & (df.DateOut < year)
+            )
+        )
         .pipe(
             drop_logged,
             name,
