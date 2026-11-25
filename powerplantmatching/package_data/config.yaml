@@ -96,6 +96,10 @@ matching:
     geo: [0.05, 0.75]
   # distance in metres at which the geo similarity falls to zero
   geo_max_distance_m: 5000.0
+  # A pair where one side has no coordinate links only at this name similarity
+  # or above, so name and capacity alone cannot join far plants. EIC links are
+  # not affected. Unrelated names score up to 0.63 (Velsen vs Enecogen).
+  min_name_similarity_without_geo: 0.75
   # Fuel families. Rows whose fuel types sit in different groups never link,
   # neither between sources (EIC links included) nor within one; a fuel type
   # outside every group is a group of its own (wind, solar, hydro, nuclear,

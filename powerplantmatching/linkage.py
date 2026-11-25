@@ -216,11 +216,14 @@ def _accepted_pairs(
     threads: int,
     upper_triangle: bool,
     groups: Sequence[Sequence[str]],
+    min_name_without_geo: float,
 ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
     """Fellegi-Sunter belief update per row block, kept below ``BLOCK_CELLS`` cells.
 
     Right-side features are built once; left-side features per row block.
-    Pairs of incompatible fuel groups are never accepted.
+    Pairs of incompatible fuel groups are never accepted, nor pairs where a
+    side has no coordinate unless their name similarity reaches
+    ``min_name_without_geo``.
     """
     right_features = [spec.features(right, spec.column) for spec in fields]
     right_groups = fuel_groups(right.Fueltype, groups)
@@ -230,14 +233,21 @@ def _accepted_pairs(
     for start in range(0, len(left), rows_per_block):
         block = left.iloc[start : start + rows_per_block]
         prob = np.full((len(block), len(right)), 0.5)
+        compared = {}
         for spec, features in zip(fields, right_features):
             sim, present = spec.compare(
                 spec.features(block, spec.column), features, threads
             )
+            compared[spec.column] = sim, present
             p = np.where(present, spec.low + sim * (spec.high - spec.low), 0.5)
             prob = (prob * p) / (prob * p + (1 - prob) * (1 - p))
         compatible = compatible_fuels(fuel_groups(block.Fueltype, groups), right_groups)
         keep = (prob >= threshold) & compatible
+        if {"Name", "geo"} <= compared.keys():
+            name_sim, name_present = compared["Name"]
+            keep &= compared["geo"][1] | (
+                name_present & (name_sim >= min_name_without_geo)
+            )
         if upper_triangle:
             keep &= column_index[None, :] > (start + np.arange(len(block)))[:, None]
         li, ri = np.nonzero(keep)
@@ -298,9 +308,17 @@ def _deduplicate(
     threshold: float,
     threads: int,
     groups: Sequence[Sequence[str]],
+    min_name_without_geo: float,
 ) -> pd.DataFrame:
     blocks = _accepted_pairs(
-        df, df, fields, threshold, threads, upper_triangle=True, groups=groups
+        df,
+        df,
+        fields,
+        threshold,
+        threads,
+        upper_triangle=True,
+        groups=groups,
+        min_name_without_geo=min_name_without_geo,
     )
     idx = df.index.to_numpy()
     a = idx[_stack([li for li, _, _ in blocks], int)]
@@ -341,10 +359,11 @@ def match(
     settings = (get_config() if config is None else config)["matching"]
     geo_max_distance_m = settings["geo_max_distance_m"]
     groups = settings["fuel_groups"]
+    min_name = settings["min_name_similarity_without_geo"]
     if isinstance(datasets, pd.DataFrame):
         fields = _fields(settings["dedup_fields"], geo_max_distance_m)
         cut = settings["dedup_threshold"] if threshold is None else threshold
-        return _deduplicate(datasets, labels, fields, cut, threads, groups)
+        return _deduplicate(datasets, labels, fields, cut, threads, groups, min_name)
 
     left, right = datasets
     fields = _fields(settings["linkage_fields"], geo_max_distance_m)
@@ -354,7 +373,14 @@ def match(
         []
         if empty
         else _accepted_pairs(
-            left, right, fields, cut, threads, upper_triangle=False, groups=groups
+            left,
+            right,
+            fields,
+            cut,
+            threads,
+            upper_triangle=False,
+            groups=groups,
+            min_name_without_geo=min_name,
         )
     )
     res = pd.DataFrame(
