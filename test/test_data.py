@@ -177,6 +177,37 @@ def test_url_retrieval_invalid(tmp_path, monkeypatch, from_url, config_update, e
     assert not os.path.exists(_data_in("releases"))
 
 
+def test_gcpt_keeps_chp_and_efficiency(tmp_path, monkeypatch):
+    """GCPT derives Set from 'CHP' and Efficiency from the heat rate (Amer 9)."""
+    units = pd.DataFrame(
+        {
+            "Plant name": ["Amer"],
+            "Unit name": ["9"],
+            "Combustion technology": ["supercritical"],
+            "Coal type": ["bituminous"],
+            "Capacity (MW)": [600.0],
+            "Latitude": [51.71],
+            "Longitude": [4.84],
+            "Start year": [1993],
+            "Retired year": [2023],
+            "Planned retirement": [None],
+            "Country/Area": ["Netherlands"],
+            "GEM unit/phase ID": ["G100001021429"],
+            "Status": ["retired"],
+            "CHP": ["yes"],
+            "Heat rate (Btu per kWh)": [8530.35],
+        }
+    )
+    path = tmp_path / "gcpt.xlsx"
+    units.to_excel(path, sheet_name="Units", index=False)
+    monkeypatch.setattr(data, "get_raw_file", lambda *args, **kwargs: path)
+
+    df = data.GCPT(config=config)
+
+    assert df.Set.tolist() == ["CHP"]
+    assert df.Efficiency.tolist() == pytest.approx([0.4])
+
+
 def test_gem_keeps_source_name(monkeypatch):
     for tracker in ("GBPT", "GGPT", "GCPT", "GGTPT", "GNPT", "GSPT", "GWPT", "GHPT"):
         frame = pd.DataFrame({"Capacity": [1.0]})

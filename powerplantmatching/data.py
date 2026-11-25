@@ -1801,7 +1801,7 @@ def _gem_tracker(df, name, rename_columns, config, adjust=None, **columns):
             f"Status not in {status_list}",
             lambda df: df.Status.isin(status_list),
         )
-        .pipe(lambda x: x[df.columns.intersection(config.get("target_columns"))])
+        .pipe(lambda x: x[x.columns.intersection(config.get("target_columns"))])
         .pipe(adjust or (lambda x: x))
         .pipe(clean_name)
         .pipe(config_filter, config)
