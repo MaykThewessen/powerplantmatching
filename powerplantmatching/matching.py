@@ -15,7 +15,7 @@ import pandas as pd
 
 from .cleaning import clean_technology
 from .core import get_config, get_obj_if_Acc
-from .linkage import fuel_groups, match, select_one_to_one
+from .linkage import fuel_groups, generic_tokens, match, select_one_to_one
 from .utils import (
     collect_unique_strings,
     get_name,
@@ -130,6 +130,14 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
 
     # Remove EIC-matched rows from the fuzzy input
     remaining = [df.drop(index=eic_matches[label]) for df, label in zip(dfs, labels)]
+    # Generic words count over both whole sources, not one country.
+    matchargs.setdefault(
+        "generic",
+        generic_tokens(
+            pd.concat([df.Name for df in dfs]),
+            config["matching"]["generic_token_min_names"],
+        ),
+    )
 
     # Compare only the residual records; select one-to-one links once below.
     def country_link(dfs, country):

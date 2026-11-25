@@ -35,6 +35,7 @@ The `matching` block tunes the record linkage in `powerplantmatching.linkage.mat
 | `dedup_fields` | Name, Fueltype, Technology, Country, Capacity, geo | `[low, high]` bounds per field when aggregating units |
 | `geo_max_distance_m` | 5000.0 | Distance in metres at which the geo similarity falls to zero |
 | `min_name_coverage_without_geo` | 0.85 | A pair where one side has no coordinate links only when the tokens of the shorter name match the other name to at least this share (`linkage.name_coverage`). EIC links are not affected |
+| `generic_token_min_names` | 15 | Words held by at least this many distinct names of the linked sources (all countries) do not count toward that name coverage; a name of such words only covers nothing |
 | `certain_link_score` | 0.99 | The one-to-one selection fixes links at or above this score first, best first, then assigns the rest for the maximum total score |
 | `fuel_groups` | gas, oil and other; hard coal and lignite; biomass, biogas and waste | Fuel families. Rows of different groups never link, between sources (EIC links included) or within one. A fuel type outside every group is a group of its own |
 

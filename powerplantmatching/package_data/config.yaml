@@ -102,6 +102,13 @@ matching:
   # EIC links are not affected. Unrelated names reach 0.71 (Zelzate
   # Knippegroen vs Beringen); 'Eemshaven' in 'Magnum Eemshaven' gives 1.
   min_name_coverage_without_geo: 0.85
+  # Words held by at least this many distinct names of the sources being
+  # linked (all countries) do not count toward that name coverage: they name a
+  # kind of plant, not a plant ('centrale', 'hpp', 'vindpark', the 'Im' prefix
+  # of Italian ENTSOE units). On the 370 EIC-confirmed OPSD-ENTSOE pairs at
+  # gate 0.85, 15 raises recall from 0.727 to 0.743 and precision from 0.953
+  # to 0.957; per-country counts gave 0.730/0.956.
+  generic_token_min_names: 15
   # One-to-one selection fixes links at or above this score first, best
   # first, and assigns the rest for the maximum total score. Without it the
   # assignment took Velsen-Enecogen (0.92) and Enecogen-Flevo (0.91) over

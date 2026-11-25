@@ -204,6 +204,26 @@ def test_link_without_coordinate_needs_a_strong_name(
     assert lk.match([gem, entsoe]).empty != linked
 
 
+def test_gud_does_not_link_to_gud_on_generic_words_alone() -> None:
+    """OPSD 'Gud' and an ENTSOE unit 'Gud' (no coordinate) are two German
+    plants with different EICs. A name made of a generic word only ('Gud',
+    held by many names) is no evidence, however equal the names are."""
+    gas = {"Fueltype": "Natural Gas", "Capacity": 400.0}
+    no_xy = {"lat": np.nan, "lon": np.nan}
+    opsd = frame(
+        [record(Name="Gud", **gas)]
+        + [record(Name=f"{n} Gud", Fueltype="Hydro") for n in ("Nord", "Ost")]
+    )
+    entsoe = frame([record(Name="Gud", **gas, **no_xy)])
+    config = get_config()
+    config = {
+        **config,
+        "matching": {**config["matching"], "generic_token_min_names": 3},
+    }
+
+    assert lk.match([opsd, entsoe], config=config).empty
+
+
 @pytest.mark.parametrize("singlematch, expected", [(True, 1), (False, 2)])
 def test_singlematch_keeps_only_the_best_candidate(
     singlematch: bool, expected: int

@@ -308,6 +308,43 @@ def test_eic_pairs_are_removed_before_python_fuzzy_matching() -> None:
     assert set(map(tuple, result[["A", "B"]].to_numpy())) == {(10, 30), (20, 40)}
 
 
+def test_ludwigshafen_gud_sud_links_once_unit_type_words_are_generic() -> None:
+    """OPSD 'Sud Gt' and the ENTSOE unit 'Sued Gud' (no coordinate) are
+    Ludwigshafen GuD Sued. 'Gt' and 'Gud' name a kind of unit, so only 'Sud'
+    and 'Sued' should count toward the name coverage. They count as generic
+    across all countries of the sources, though each occurs once in Germany."""
+    gas = {"Fueltype": "Natural Gas", "Technology": "CCGT", "Capacity": 980.0}
+    hydro = {"Fueltype": "Hydro", "Technology": "Run-Of-River", "Capacity": 5.0}
+    xy = {"lat": 49.5, "lon": 8.4}
+    left = pd.DataFrame(
+        [
+            {**gas, **xy, "Name": "Sud Gt", "Country": "Germany"},
+            {**hydro, **xy, "Name": "Nord Gt", "Country": "Netherlands"},
+            {**hydro, **xy, "Name": "West Gt", "Country": "Netherlands"},
+        ],
+        index=[10, 11, 12],
+    )
+    no_xy = {"lat": np.nan, "lon": np.nan}
+    right = pd.DataFrame(
+        [
+            {**gas, **no_xy, "Name": "Sued Gud", "Country": "Germany"},
+            {**hydro, **no_xy, "Name": "Ost Gud", "Country": "Netherlands"},
+            {**hydro, **no_xy, "Name": "Mitte Gud", "Country": "Netherlands"},
+        ],
+        index=[20, 21, 22],
+    )
+    config = get_config()
+    config = {
+        **config,
+        "target_countries": ["Germany", "Netherlands"],
+        "matching": {**config["matching"], "generic_token_min_names": 3},
+    }
+
+    result = compare_two_datasets([left, right], ["OPSD", "ENTSOE"], config=config)
+
+    assert (10, 20) in set(map(tuple, result[["OPSD", "ENTSOE"]].to_numpy()))
+
+
 def test_coordinate_pair_and_provenance_follow_the_same_source() -> None:
     columns = pd.MultiIndex.from_product(
         [

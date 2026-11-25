@@ -16,7 +16,7 @@ import unidecode
 from deprecation import deprecated
 
 from .core import PANDAS_V3, get_config, get_obj_if_Acc
-from .linkage import match
+from .linkage import generic_tokens, match
 from .utils import collect_unique_strings, get_name, set_column_name
 
 logger = logging.getLogger(__name__)
@@ -513,6 +513,10 @@ def aggregate_units(
 
     query = " and ".join(filter(None, [agg_query, block_query]))
     candidates = df.query(query) if query else df
+    # Generic words count over the whole source, not one country.
+    generic = generic_tokens(
+        candidates.Name, config["matching"]["generic_token_min_names"]
+    )
     if country_wise:
         by_country = dict(tuple(candidates.groupby("Country", sort=False)))
         duplicates = pd.concat(
@@ -521,12 +525,13 @@ def aggregate_units(
                     by_country.get(c, candidates.iloc[:0]),
                     threads=threads,
                     config=config,
+                    generic=generic,
                 )
                 for c in df.Country.unique()
             ]
         )
     else:
-        duplicates = match(candidates, threads=threads, config=config)
+        duplicates = match(candidates, threads=threads, config=config, generic=generic)
 
     df = cliques(df, duplicates)
     # Units of one plant that are retired, operating or not yet built form

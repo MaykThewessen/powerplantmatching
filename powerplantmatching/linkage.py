@@ -19,7 +19,8 @@ name scoring and one-to-one assignment change its results and require separate
 dataset validation before claiming the benchmark's precision or recall.
 """
 
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import Any
@@ -208,14 +209,31 @@ def compatible_fuels(left: np.ndarray, right: np.ndarray) -> np.ndarray:
     return (a == b) | (a == "") | (b == "")
 
 
-def name_coverage(left: str, right: str) -> float:
+def generic_tokens(names: Iterable, min_names: int) -> frozenset[str]:
+    """Lower-case tokens held by at least ``min_names`` distinct names.
+
+    Such words name a kind of plant or a naming scheme ('centrale', 'hpp',
+    'vindpark', the 'Im' prefix of Italian ENTSOE units), not one plant.
+    """
+    distinct = {name for name in names if isinstance(name, str)}
+    counts = Counter(t for name in distinct for t in set(name.lower().split()))
+    return frozenset(t for t, n in counts.items() if n >= min_names)
+
+
+def name_coverage(
+    left: str, right: str, generic: Collection[str] = frozenset()
+) -> float:
     """Best-token Jaro-Winkler total over the shorter token list.
 
     1 when every token of the shorter name has an exact counterpart in the
     other ('Eemshaven' in 'Magnum Eemshaven'); the lower of the two directional
-    totals, as in ``_name_matrix``.
+    totals, as in ``_name_matrix``. Tokens in ``generic`` do not count, so a
+    name made of generic words only covers nothing ('Offshore Wind').
     """
-    a, b = (x.lower().split() if isinstance(x, str) else [] for x in (left, right))
+    a, b = (
+        [t for t in x.lower().split() if t not in generic] if isinstance(x, str) else []
+        for x in (left, right)
+    )
     if not a or not b:
         return 0.0
     tokens = process.cdist(a, b, scorer=JaroWinkler.similarity)
@@ -232,13 +250,14 @@ def _accepted_pairs(
     upper_triangle: bool,
     groups: Sequence[Sequence[str]],
     min_name_without_geo: float,
+    generic: Collection[str],
 ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
     """Fellegi-Sunter belief update per row block, kept below ``BLOCK_CELLS`` cells.
 
     Right-side features are built once; left-side features per row block.
     Pairs of incompatible fuel groups are never accepted, nor pairs where a
-    side has no coordinate unless their ``name_coverage`` reaches
-    ``min_name_without_geo``.
+    side has no coordinate unless their ``name_coverage`` without the
+    ``generic`` tokens reaches ``min_name_without_geo``.
     """
     right_features = [spec.features(right, spec.column) for spec in fields]
     right_groups = fuel_groups(right.Fueltype, groups)
@@ -265,7 +284,7 @@ def _accepted_pairs(
         names = block.Name.to_numpy()[li], right.Name.to_numpy()[ri]
         evidence = np.array(
             [
-                xy or name_coverage(a, b) >= min_name_without_geo
+                xy or name_coverage(a, b, generic) >= min_name_without_geo
                 for a, b, xy in zip(*names, located)
             ],
             dtype=bool,
@@ -361,6 +380,7 @@ def _deduplicate(
     threads: int,
     groups: Sequence[Sequence[str]],
     min_name_without_geo: float,
+    generic: Collection[str],
 ) -> pd.DataFrame:
     blocks = _accepted_pairs(
         df,
@@ -371,6 +391,7 @@ def _deduplicate(
         upper_triangle=True,
         groups=groups,
         min_name_without_geo=min_name_without_geo,
+        generic=generic,
     )
     idx = df.index.to_numpy()
     a = idx[_stack([li for li, _, _ in blocks], int)]
@@ -387,6 +408,7 @@ def match(
     threshold: float | None = None,
     threads: int = -1,
     config: dict | None = None,
+    generic: Collection[str] | None = None,
 ) -> pd.DataFrame:
     """
     Link two datasets or deduplicate one.
@@ -398,6 +420,10 @@ def match(
     ``threshold`` overrides the acceptance probability
     of ``config["matching"]`` (``dedup_threshold`` / ``linkage_threshold``);
     ``threads`` is the rapidfuzz worker count, ``-1`` meaning all cores.
+    ``generic`` holds the tokens that do not count toward the name coverage of
+    a pair without coordinates; by default ``generic_tokens`` of the given
+    frames. Callers that match a source country by country pass the tokens of
+    the whole sources.
     """
     if len(labels) != 2 or labels[0] == labels[1] or "scores" in labels:
         raise ValueError(
@@ -412,10 +438,15 @@ def match(
     geo_max_distance_m = settings["geo_max_distance_m"]
     groups = settings["fuel_groups"]
     min_name = settings["min_name_coverage_without_geo"]
+    if generic is None:
+        names = pd.concat([frame.Name for frame in frames])
+        generic = generic_tokens(names, settings["generic_token_min_names"])
     if isinstance(datasets, pd.DataFrame):
         fields = _fields(settings["dedup_fields"], geo_max_distance_m)
         cut = settings["dedup_threshold"] if threshold is None else threshold
-        return _deduplicate(datasets, labels, fields, cut, threads, groups, min_name)
+        return _deduplicate(
+            datasets, labels, fields, cut, threads, groups, min_name, generic
+        )
 
     left, right = datasets
     fields = _fields(settings["linkage_fields"], geo_max_distance_m)
@@ -433,6 +464,7 @@ def match(
             upper_triangle=False,
             groups=groups,
             min_name_without_geo=min_name,
+            generic=generic,
         )
     )
     res = pd.DataFrame(
