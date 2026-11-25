@@ -257,7 +257,6 @@ def OPSD(
         .pipe(clean_name)
         .dropna(subset=["Capacity"])
         .powerplant.convert_alpha2_to_country()
-        # .pipe(fill_geoposition, **fill_geoposition_kwargs)
         .pipe(set_column_name, "OPSD")
         .pipe(config_filter, config)
     )
@@ -906,7 +905,6 @@ def ENTSOE(
             lon=np.nan,
         )
         .powerplant.convert_alpha2_to_country()
-        # .pipe(fill_geoposition, **fill_geoposition_kwargs)
         .query("Capacity > 0")
         .pipe(gather_specifications, config=config)
         .pipe(clean_name)
@@ -966,11 +964,6 @@ def ENTSOE_EIC(raw=False, update=False, config=None, entsoe_token=None):
     if raw:
         return df
 
-    # Maybe use this to get additional data on ENTSOE power plants, like postal codes
-    # entsoe_eic = ENTSOE_EIC(update=update).set_index("projectID").drop_duplicates()
-    # index = df.index.drop_duplicates()
-    # postalcode = entsoe_eic.postalcode.reindex(index, fill_value="")
-
     return (
         df.rename(columns=RENAME_COLS)
         .powerplant.convert_to_short_name()
@@ -1020,34 +1013,6 @@ def OSM(raw=False, update=False, config=None):
         .pipe(set_column_name, "OSM")
         .pipe(config_filter, config)
     )
-
-
-# def OSM():
-#    """
-#    Parser and Importer for Open Street Map power plant data.
-#    """
-#    import requests
-#    overpass_url = "http://overpass-api.de/api/interpreter"
-#    overpass_query = """
-#    [out:json][timeout:210];
-#    area["name"="Luxembourg"]->.boundaryarea;
-#    (
-#    // query part for: “power=plant”
-#    node["power"="plant"](area.boundaryarea);
-#    way["power"="plant"](area.boundaryarea);
-#    relation["power"="plant"](area.boundaryarea);
-#    node["power"="generator"](area.boundaryarea);
-#    way["power"="generator"](area.boundaryarea);
-#    relation["power"="generator"](area.boundaryarea);
-#    );
-#    out body;
-#    """
-#    response = requests.get(overpass_url,
-#                            params={'data': overpass_query})
-#    data = response.json()
-#    df = pd.DataFrame(data['elements'])
-#    df = pd.concat([df.drop(columns='tags'), df.tags.apply(pd.Series)], axis=1)
-#
 
 
 @deprecated(
@@ -1438,7 +1403,6 @@ def UBA(
         uba.pipe(set_column_name, "UBA")
         .pipe(scale_to_net_capacities, not config["UBA"]["net_capacity"])
         .pipe(config_filter, config)
-        # .pipe(correct_manually, 'UBA', config=config)
     )
 
 
@@ -1595,16 +1559,10 @@ def BNETZA(
         bnetza = bnetza[lambda x: x.Fueltype != "Solar"]
     # Filter by country
     bnetza = bnetza[~bnetza.Bundesland.isin(["Österreich", "Schweiz", "Luxemburg"])]
-    return (
-        bnetza.assign(
-            Country="Germany",
-            Set=bnetza.Set.fillna("Nein")
-            .str.title()
-            .replace({"Ja": "CHP", "Nein": "PP"}),
-        ).pipe(set_column_name, "BNETZA")
-        # .pipe(config_filter, name='BNETZA', config=config)
-        # .pipe(correct_manually, 'BNETZA', config=config)
-    )
+    return bnetza.assign(
+        Country="Germany",
+        Set=bnetza.Set.fillna("Nein").str.title().replace({"Ja": "CHP", "Nein": "PP"}),
+    ).pipe(set_column_name, "BNETZA")
 
 
 # @deprecated(
@@ -2765,15 +2723,6 @@ def MASTR(
     )
 
     return df_final
-
-
-# deprecated alias for GGPT
-@deprecated(
-    deprecated_in="0.5.5",
-    details="Use `GGPT` instead.",
-)
-def GEM_GGPT(*args, **kwargs):
-    return GGPT(*args, **kwargs)
 
 
 def EESI(
