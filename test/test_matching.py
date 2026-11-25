@@ -12,8 +12,8 @@ from powerplantmatching.cleaning import aggregate_units
 from powerplantmatching.core import get_config
 from powerplantmatching.matching import (
     _match_by_eic,
-    best_matches,
     compare_two_datasets,
+    cross_matches,
     reduce_matched_dataframe,
 )
 from powerplantmatching.utils import parse_string_to_dict
@@ -216,20 +216,31 @@ def test_aggregate_identifiers_survive_cache_roundtrip(
     assert restored.GeopositionSource.iloc[0] == ["test"]
 
 
-def test_fuzzy_selection_maximizes_total_score() -> None:
-    links = pd.DataFrame(
-        {
-            "A": [10, 10, 20, 20],
-            "B": [30, 40, 30, 40],
-            "scores": [0.99, 0.98, 0.97, 0.86],
-        }
+def test_cross_matches_keeps_every_linked_row_once() -> None:
+    """Onyx Maasvlakte: GEM, BEYONDCOAL and OSM link pairwise, while the
+    coordinate-less ENTSOE unit also links GEM Nijmegen. The conflicting
+    chain must not drop the Onyx rows from the matched set."""
+    gem_beyondcoal = pd.DataFrame(
+        {"BEYONDCOAL": [11, 12], "GEM": [1, 2], "scores": [0.97, 0.99]}
     )
-    expected = {(10, 40), (20, 30)}
-    assert set(map(tuple, best_matches(links).to_numpy())) == expected
-    reversed_links = links.iloc[::-1][["B", "A", "scores"]]
-    assert (
-        set(map(tuple, best_matches(reversed_links)[["A", "B"]].to_numpy())) == expected
+    gem_osm = pd.DataFrame({"GEM": [1], "OSM": [21], "scores": [0.98]})
+    beyondcoal_osm = pd.DataFrame({"BEYONDCOAL": [11], "OSM": [21], "scores": [0.97]})
+    beyondcoal_entsoe = pd.DataFrame(
+        {"BEYONDCOAL": [11], "ENTSOE": [31], "scores": [0.9]}
     )
+    entsoe_gem = pd.DataFrame({"ENTSOE": [31], "GEM": [2], "scores": [0.95]})
+    labels = ["BEYONDCOAL", "ENTSOE", "GEM", "OSM"]
+
+    out = cross_matches(
+        [gem_beyondcoal, gem_osm, beyondcoal_osm, beyondcoal_entsoe, entsoe_gem],
+        labels=labels,
+    )
+
+    plants = {frozenset(row.dropna().items()) for _, row in out.iterrows()}
+    assert plants == {
+        frozenset({("BEYONDCOAL", 11), ("GEM", 1), ("OSM", 21)}),
+        frozenset({("BEYONDCOAL", 12), ("ENTSOE", 31), ("GEM", 2)}),
+    }
 
 
 def test_eic_pairs_are_removed_before_python_fuzzy_matching() -> None:

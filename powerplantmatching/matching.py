@@ -96,22 +96,17 @@ def _match_by_eic(
     return matches
 
 
-def best_matches(links: pd.DataFrame) -> pd.DataFrame:
-    """Select a maximum-score one-to-one assignment of accepted links."""
-    return select_one_to_one(links).drop(columns="scores")
-
-
 def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matchargs):
     """
-    Fuzzy horizontal match of two databases. Returns the matched
-    dataframe including only the matched entries in a multi-indexed
-    pandas.Dataframe. Compares all properties of the given columns
+    Fuzzy horizontal match of two databases. Returns the one-to-one
+    links as index pairs in the columns ``labels`` with their ``scores``.
+    Compares all properties of the given columns
     ['Name','Fueltype', 'Technology', 'Country',
     'Capacity','lat', 'lon'] in order to determine the same
     powerplant in different two datasets. The match is in one-to-one
     mode, that is every entry of the initial databases has maximally
     one link in order to obtain unique entries in the resulting
-    dataframe.
+    dataframe. EIC links score 1, above every fuzzy belief.
 
     Parameters
     ----------
@@ -129,7 +124,7 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
     dfs = list(map(read_csv_if_string, dfs))
 
     # Resolve isolated exact-EIC pairs before fuzzy matching.
-    eic_matches = _match_by_eic(dfs[0], dfs[1], labels)
+    eic_matches = _match_by_eic(dfs[0], dfs[1], labels).assign(scores=1.0)
 
     # Remove EIC-matched rows from the fuzzy input
     remaining = [df.drop(index=eic_matches[label]) for df, label in zip(dfs, labels)]
@@ -161,9 +156,9 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
         links = match(remaining, labels=labels, config=config, **matchargs)
 
     if links.empty:
-        fuzzy_matches = pd.DataFrame(columns=labels)
+        fuzzy_matches = pd.DataFrame(columns=[*labels, "scores"])
     else:
-        fuzzy_matches = best_matches(links)
+        fuzzy_matches = select_one_to_one(links)
 
     # Combine disjoint exact and fuzzy pairs.
     matches = pd.concat([eic_matches, fuzzy_matches], ignore_index=True)
@@ -172,60 +167,72 @@ def compare_two_datasets(dfs, labels, country_wise=True, config=None, **matcharg
 
 def cross_matches(sets_of_pairs, labels=None):
     """
-    Combines multiple sets of pairs and returns one consistent
-    dataframe. Identifiers of two datasets can appear in one row even
-    though they did not match directly but indirectly through a
-    connecting identifier of another database.
+    Combine the pairwise links of several datasets into one row per plant.
+
+    Rows of two datasets can share a plant without a direct link, through a
+    row of a third dataset. Links join plants in descending score order (EIC
+    links first). A link that would give a plant two rows of one dataset is
+    skipped, so every linked row ends in exactly one plant.
 
     Parameters
     ----------
     sets_of_pairs : list
-        list of pd.Dataframe's containing only the matches (without
-        scores), obtained from the linkfile (match() and
-        best_matches())
+        list of pd.Dataframe's with the index pairs of two datasets and their
+        ``scores``, as returned by compare_two_datasets()
     labels : list of strings
         list of names of the databases, used for specifying the order
         of the output
 
     """
-    m_all = sets_of_pairs
+    pairs = [m for m in sets_of_pairs if not m.empty]
     if labels is None:
-        labels = np.unique([x.columns for x in m_all])
-    matches = None
-    for label in labels:
-        base = [m.set_index(label) for m in m_all if label in m and not m.empty]
-        if base:
-            match_base = pd.concat(base, axis=1).reset_index()
-            if matches is None:
-                matches = match_base.reindex(columns=labels)
-            else:
-                matches = pd.concat([matches, match_base], sort=True)
-
-    if matches is None or matches.empty:
+        labels = sorted({c for m in pairs for c in m.columns if c != "scores"})
+    if not pairs:
         logger.warning("No matches found")
         return pd.DataFrame(columns=labels)
 
+    edges = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    "u": [(a, i) for i in m[a]],
+                    "v": [(b, j) for j in m[b]],
+                    "scores": m.scores.astype(float).to_numpy(),
+                }
+            )
+            for m in pairs
+            for a, b in [m.columns.drop("scores")]
+        ],
+        ignore_index=True,
+    ).sort_values("scores", ascending=False, kind="stable")
+
+    parent: dict = {}
+    plants: dict = {}  # root row -> {dataset: index}
+
+    def root(node):
+        if node not in parent:
+            parent[node], plants[node] = node, {node[0]: node[1]}
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    for u, v in zip(edges.u, edges.v):
+        ru, rv = root(u), root(v)
+        if ru != rv and not plants[ru].keys() & plants[rv].keys():
+            parent[rv] = ru
+            plants[ru].update(plants.pop(rv))
+
+    matches = pd.DataFrame([p for p in plants.values() if len(p) > 1])
+    matches = matches.reindex(columns=labels)
     if matches.isnull().all().any():
         cols = ", ".join(matches.columns[matches.isnull().all()])
         logger.warning(f"No matches found for data source {cols}")
-
-    matches = matches.drop_duplicates().reset_index(drop=True)
-    for label in labels:
-        matches = pd.concat(
-            [
-                matches.groupby(label, as_index=False, sort=False).apply(
-                    lambda x: x.loc[x.isnull().sum(axis=1).idxmin()],
-                    include_groups=False,
-                ),
-                matches[matches[label].isnull()],
-            ]
-        ).reset_index(drop=True)
     return (
         matches.assign(length=matches.notna().sum(axis=1))
-        .sort_values(by="length", ascending=False)
+        .sort_values(by="length", ascending=False, kind="stable")
         .reset_index(drop=True)
         .drop("length", axis=1)
-        .reindex(columns=labels)
     )
 
 

@@ -371,6 +371,25 @@ def test_duplicate_index_cannot_collapse_fuzzy_matches() -> None:
         lk.match([units, units], singlematch=True)
 
 
+def test_fuzzy_selection_maximizes_total_score() -> None:
+    links = pd.DataFrame(
+        {
+            "A": [10, 10, 20, 20],
+            "B": [30, 40, 30, 40],
+            "scores": [0.99, 0.98, 0.97, 0.86],
+        }
+    )
+    expected = {(10, 40), (20, 30)}
+    assert (
+        set(map(tuple, lk.select_one_to_one(links)[["A", "B"]].to_numpy())) == expected
+    )
+    reversed_links = links.iloc[::-1][["B", "A", "scores"]]
+    assert (
+        set(map(tuple, lk.select_one_to_one(reversed_links)[["A", "B"]].to_numpy()))
+        == expected
+    )
+
+
 @pytest.mark.parametrize(
     "left_fuel, right_fuel, linked",
     [
